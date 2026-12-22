@@ -12,12 +12,14 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
+import { toggleStrip } from '../../app/keyboard'
 import { toggleMidi, useMidi } from '../../app/midiInput'
 import { quantizeSelected } from '../../app/rollActions'
 import { keyLabel } from '../../core/music'
 import type { Note, Project, Track } from '../../core/schema'
 import { findSound } from '../../library/catalog'
 import { selectTrack } from '../../state/projectStore'
+import { useSettings } from '../../state/settingsStore'
 import { setView, useView, type Snap } from '../../state/viewStore'
 import { IconButton } from '../../ui/Button'
 import { Segmented, Select } from '../../ui/controls'
@@ -47,7 +49,8 @@ interface Props {
 }
 
 export function Toolbar({ project, track, notes, end }: Props) {
-  const { tool, snap, inKey, ghosts, chordSize, dock, typing } = useView()
+  const { tool, snap, inKey, ghosts, chordSize, dock } = useView()
+  const keyStrip = useSettings((s) => s.keyStrip)
   const midi = useMidi()
   const sound = findSound(track.instrument.soundId)
   const pitched = sound?.pitched ?? false
@@ -194,10 +197,10 @@ export function Toolbar({ project, track, notes, end }: Props) {
       </IconButton>
       <Divider />
       <IconButton
-        label="Play with the keyboard"
-        hint="Play notes with the letters of your keyboard: A S D F are white keys, W E T Y black ones, Z and X change the octave"
-        pressed={typing}
-        onClick={() => setView({ typing: !typing })}
+        label="Keyboard"
+        hint="Keyboard (N): play and write notes with the letters of your computer keyboard"
+        pressed={keyStrip}
+        onClick={toggleStrip}
       >
         <Keyboard {...ICON} />
       </IconButton>

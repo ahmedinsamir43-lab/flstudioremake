@@ -11,10 +11,17 @@ export interface Settings {
   quantizeRecording: boolean
   /** The user connected a MIDI keyboard before. */
   midi: boolean
+  /** The piano keys below the piano roll are open, and the letters play them. */
+  keyStrip: boolean
+  /** Those keys also write their notes at the cursor while the beat stands still. */
+  stepInput: boolean
   favourites: readonly string[]
 }
 
 const KEY = 'beatforge.settings'
+
+/** A small screen has no letters to play with, so the keys wait to be asked for. */
+const hasKeyboard = typeof window === 'undefined' || window.innerWidth >= 768
 
 const defaults: Settings = {
   theme: 'night',
@@ -22,6 +29,8 @@ const defaults: Settings = {
   libraryOpen: true,
   quantizeRecording: true,
   midi: false,
+  keyStrip: hasKeyboard,
+  stepInput: true,
   favourites: [],
 }
 
@@ -39,6 +48,8 @@ function read(): Settings {
       libraryOpen: saved.libraryOpen !== false,
       quantizeRecording: saved.quantizeRecording !== false,
       midi: saved.midi === true,
+      keyStrip: typeof saved.keyStrip === 'boolean' ? saved.keyStrip : defaults.keyStrip,
+      stepInput: saved.stepInput !== false,
       favourites: Array.isArray(saved.favourites)
         ? saved.favourites.filter((id): id is string => typeof id === 'string')
         : [],

@@ -87,6 +87,16 @@ export function centreOn(v: Viewport, notes: readonly Note[], centre: number): V
   return { ...v, top: (127.5 - middle) * v.row - v.height / 2 }
 }
 
+/** Scrolls to a place that is out of sight. Without a pitch the height stays as it is. */
+export function reveal(v: Viewport, end: number, tick: number, pitch: number | null): Viewport {
+  const x = (tick - v.left) * v.scale
+  const isOff = (at: number, size: number, item: number) => at < 0 || at + item > size
+  const left = isOff(x, v.width, 8) ? tick - (v.width * 0.3) / v.scale : v.left
+  const isHidden = pitch !== null && isOff((127 - pitch) * v.row - v.top, v.height, v.row)
+  const top = isHidden ? (127.5 - pitch) * v.row - v.height / 2 : v.top
+  return left === v.left && top === v.top ? v : confine({ ...v, left, top }, end)
+}
+
 /** Whether at least one of the notes can be seen, or there are none. */
 export const showsAny = (v: Viewport, notes: readonly Note[]) =>
   !notes.length ||

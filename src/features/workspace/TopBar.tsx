@@ -8,7 +8,7 @@ import { updateProject } from '../../core/commands'
 import { keyLabel } from '../../core/music'
 import type { Project } from '../../core/schema'
 import { edit, useProject, type SaveStatus } from '../../state/projectStore'
-import { useView } from '../../state/viewStore'
+import { setView, useView } from '../../state/viewStore'
 import { Button, IconButton } from '../../ui/Button'
 import { cx } from '../../ui/cx'
 import { EditableText } from '../../ui/EditableText'
@@ -82,6 +82,11 @@ function FileControls({ project, onDetails }: Props) {
           { label: 'Project details', onSelect: onDetails },
           { label: 'Import a MIDI file', onSelect: () => picker.current?.click() },
           { label: 'Export the pattern as MIDI', onSelect: exportPattern },
+          {
+            label: 'Keyboard shortcuts',
+            shortcut: '?',
+            onSelect: () => setView({ shortcuts: true }),
+          },
           { label: 'All projects', onSelect: () => navigate({ name: 'home' }) },
         ]}
         trigger={(menu) => (

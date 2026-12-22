@@ -57,7 +57,11 @@ export interface Scene {
   grid: number
   cursor: number
   cursorPitch: number
+  /** Length of the note that would be written there. */
+  cursorLength: number
   focused: boolean
+  /** Letters of the computer keyboard, by the pitch they play. */
+  letters: ReadonlyMap<number, string>
   /** Pitches that sound right now. */
   lit: ReadonlySet<number>
   /** Notes that sound right now. */
@@ -256,7 +260,7 @@ function paintCursor(g: CanvasRenderingContext2D, scene: Scene, p: Palette): voi
   g.strokeRect(
     sharp(x),
     sharp(yOf(view, cursorPitch)),
-    Math.max(8, scene.grid * view.scale) - 1,
+    Math.max(8, scene.cursorLength * view.scale) - 1,
     view.row - 2,
   )
 }
@@ -379,6 +383,12 @@ function paintKeys(g: CanvasRenderingContext2D, scene: Scene, p: Palette): void 
     if (pitch === hoverPitch && !lit.has(pitch)) {
       g.fillStyle = 'rgb(20 28 34 / 0.16)'
       g.fillRect(0, y, KEYS_WIDTH, view.row)
+    }
+    const letter = view.row >= 11 && scene.letters.get(pitch)
+    if (letter) {
+      g.fillStyle = lit.has(pitch) ? p.color('on-track') : black ? '#eef2f4' : '#11171b'
+      g.font = `600 ${Math.min(12, view.row - 1)}px ${p.font}`
+      g.fillText(letter, 8, y + view.row / 2 + 0.5)
     }
     const named =
       pitch % 12 === 0 || pitch === hoverPitch || (view.row >= 15 && isInKey(pitch, key) && !black)

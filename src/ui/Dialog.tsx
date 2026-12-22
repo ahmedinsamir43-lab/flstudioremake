@@ -9,9 +9,11 @@ interface Props {
   children: ReactNode
   /** A side sheet keeps the page behind it readable. */
   side?: boolean
+  /** For content in two columns. */
+  wide?: boolean
 }
 
-export function Dialog({ title, onClose, children, side }: Props) {
+export function Dialog({ title, onClose, children, side, wide }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const dialog = ref.current
@@ -31,7 +33,10 @@ export function Dialog({ title, onClose, children, side }: Props) {
         'animate-rise border-line-strong bg-panel text-ink',
         side
           ? 'mr-0 ml-auto h-dvh max-h-none w-80 border-l'
-          : 'm-auto w-[min(30rem,calc(100vw-2rem))] rounded-lg border',
+          : cx(
+              'm-auto max-w-[calc(100vw-2rem)] rounded-lg border',
+              wide ? 'w-[52rem]' : 'w-[30rem]',
+            ),
       )}
     >
       <div className="flex h-full flex-col">

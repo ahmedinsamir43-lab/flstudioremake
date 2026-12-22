@@ -1,11 +1,9 @@
 import { useEffect } from 'react'
-import { ACCENT_VELOCITY, DEFAULT_VELOCITY, findTrack } from '../core/commands'
-import { snapToKey } from '../core/music'
-import { findSound } from '../library/catalog'
+import { ACCENT_VELOCITY, DEFAULT_VELOCITY } from '../core/commands'
 import { useProject } from '../state/projectStore'
-import { selectNotes, setRoll, useRoll } from '../state/rollStore'
+import { selectNotes, useRoll } from '../state/rollStore'
+import { useSettings } from '../state/settingsStore'
 import { setView, useView } from '../state/viewStore'
-import { announce } from '../ui/hint'
 import {
   copyPattern,
   copySteps,
@@ -16,19 +14,32 @@ import {
   saveNow,
   undoEdit,
 } from './actions'
-import { pressTrack, strikeTrack } from './playing'
+import {
+  learnLabel,
+  OCTAVE_DOWN,
+  OCTAVE_UP,
+  PIANO_KEYS,
+  pressLetter,
+  readLayout,
+  setWriting,
+  shiftOctave,
+  toggleStrip,
+} from './keyboard'
+import { strikeTrack } from './playing'
 import {
   copyNotes,
   cutNotes,
   deleteSelected,
   duplicateSelected,
   insertAtCursor,
+  jumpTo,
   nudge,
   pasteNotes,
   quantizeSelected,
   selectAll,
   selectNeighbour,
   stretchSelected,
+  takeBack,
 } from './rollActions'
 import { engine } from './services'
 
@@ -36,35 +47,13 @@ const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || target.matches('input:not([type=range]), textarea, select'))
 
-/** Arrow keys and Enter belong to the focused control, unless that is the piano roll or nothing. */
+/** Enter belongs to a button that has focus, but not to the piano roll or to nothing. */
 const isOnStage = (target: EventTarget | null) =>
   target === document.body || (target instanceof HTMLElement && target.hasAttribute('data-roll'))
 
-/** Semitones above C for the keys of two letter rows, by position and not by what is printed on them. */
-const PIANO_KEYS = [
-  'KeyA', 'KeyW', 'KeyS', 'KeyE', 'KeyD', 'KeyF', 'KeyT', 'KeyG', 'KeyY',
-  'KeyH', 'KeyU', 'KeyJ', 'KeyK', 'KeyO', 'KeyL', 'KeyP', 'Semicolon',
-] // prettier-ignore
-
-/** Pitch of a letter key for the selected track, or null if that key plays nothing. */
-function typedPitch(code: string): number | null {
-  const step = PIANO_KEYS.indexOf(code)
-  const { project, trackId } = useProject.getState()
-  const track = project && findTrack(project, trackId)
-  if (step === -1 || !track) return null
-  const sound = findSound(track.instrument.soundId)
-  // Starts at the C below the pitch the sound was made for, so basses stay low.
-  const base = Math.floor((sound?.rootPitch ?? 60) / 12) * 12
-  const pitch = base + useRoll.getState().octave * 12 + step
-  if (pitch < 0 || pitch > 127) return null
-  return sound?.pitched && useView.getState().inKey ? snapToKey(pitch, project.key) : pitch
-}
-
-function shiftOctave(by: 1 | -1): void {
-  const octave = Math.min(3, Math.max(-3, useRoll.getState().octave + by))
-  setRoll({ octave })
-  announce(octave === 0 ? 'Keyboard in its middle octave' : `Keyboard ${Math.abs(octave)} octaves ${octave > 0 ? 'up' : 'down'}`)
-}
+/** Buttons do nothing with arrow keys, so those still move notes after a click on one. */
+const leavesArrows = (target: EventTarget | null) =>
+  isOnStage(target) || (target instanceof HTMLElement && target.matches('button:not([role])'))
 
 /** Keys of the piano roll. Returns whether the key meant something here. */
 function rollKey(event: KeyboardEvent, command: boolean): boolean {
@@ -83,7 +72,8 @@ function rollKey(event: KeyboardEvent, command: boolean): boolean {
   }
   if (event.altKey) return false
   if (key === 'delete' || key === 'backspace') {
-    deleteSelected()
+    if (key === 'backspace' && !useRoll.getState().selection.size) takeBack()
+    else deleteSelected()
     return true
   }
   if (key === 'escape') {
@@ -91,7 +81,7 @@ function rollKey(event: KeyboardEvent, command: boolean): boolean {
     selectNotes([])
     return true
   }
-  if (isOnStage(event.target)) {
+  if (leavesArrows(event.target)) {
     switch (event.key) {
       case 'ArrowUp':
       case 'ArrowDown':
@@ -104,8 +94,9 @@ function rollKey(event: KeyboardEvent, command: boolean): boolean {
         else nudge(by, 0)
         return true
       }
-      case 'Enter':
-        insertAtCursor()
+      case 'Home':
+      case 'End':
+        jumpTo(event.key === 'Home' ? 'start' : 'end')
         return true
       case ',':
       case '.':
@@ -113,8 +104,14 @@ function rollKey(event: KeyboardEvent, command: boolean): boolean {
         return true
     }
   }
+  if (key === 'enter' && isOnStage(event.target)) {
+    insertAtCursor()
+    return true
+  }
   if (event.repeat) return false
-  if (key === 'q') quantizeSelected()
+  if (key === 'n') toggleStrip()
+  else if (key === 'i') setWriting(!useSettings.getState().stepInput)
+  else if (key === 'q') quantizeSelected()
   else if (key === 'b') setView({ tool: 'draw' })
   else if (key === 'v') setView({ tool: 'select' })
   else return false
@@ -152,18 +149,26 @@ export function useShortcuts(): void {
         return
       }
       const { project, trackId } = useProject.getState()
-      const { view, typing } = useView.getState()
+      const { view } = useView.getState()
       const inRoll = view === 'keys' && project !== null
 
-      if (inRoll && typing && !command && !event.altKey) {
-        const pitch = typedPitch(event.code)
-        const octave = event.code === 'KeyZ' ? -1 : event.code === 'KeyX' ? 1 : null
-        if (pitch !== null || octave !== null) {
+      if (event.key === '?' && project) {
+        event.preventDefault()
+        setView({ shortcuts: true })
+        return
+      }
+
+      if (inRoll && useSettings.getState().keyStrip && !command && !event.altKey) {
+        learnLabel(event.code, event.key)
+        const step = (PIANO_KEYS as readonly string[]).indexOf(event.code)
+        const octave = event.code === OCTAVE_DOWN ? -1 : event.code === OCTAVE_UP ? 1 : null
+        if (step !== -1 || octave !== null) {
           event.preventDefault()
           if (event.repeat) return
           if (octave !== null) shiftOctave(octave)
-          else if (pitch !== null && trackId) {
-            hold(event.code, pressTrack(trackId, { pitch, velocity: event.shiftKey ? ACCENT_VELOCITY : DEFAULT_VELOCITY }))
+          else {
+            const release = pressLetter(step, event.shiftKey ? ACCENT_VELOCITY : DEFAULT_VELOCITY, event.timeStamp)
+            if (release) hold(event.code, release)
           }
           return
         }
@@ -217,6 +222,7 @@ export function useShortcuts(): void {
       held.get(event.code)?.()
       held.delete(event.code)
     }
+    void readLayout()
     addEventListener('keydown', onKeyDown)
     addEventListener('keyup', onKeyUp)
     // The key goes up in another window, and nobody here hears of it.

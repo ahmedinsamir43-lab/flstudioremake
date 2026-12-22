@@ -57,6 +57,7 @@ Positionen sind ganze Zahlen mit 480 Ticks pro Viertel. Swing steht im Projekt u
 ### Piano Roll
 
 - **Gezeichnet wird auf Canvas** (`src/features/pianoroll/paint.ts`). Hunderte Noten als DOM-Knoten wären beim Zoomen zu langsam. Der Playhead liegt als eigenes Element darüber, das Bild wird während der Wiedergabe also nur neu gemalt, wenn eine Note aufleuchtet oder die Seite umblättert.
+- **Buchstaben als Klavier** (`app/keyboard.ts`): Tasten werden nach ihrer Lage gelesen, die Beschriftung kommt vom Browser oder wird beim Tippen gelernt. Im Schreibmodus setzt jede Taste ihre Note an den Cursor. Was innerhalb von 100 ms zusammen gedrückt wird, ist ein Akkord und ein Schritt im Verlauf. Läuft der Beat, wird nichts geschrieben, dafür gibt es die Aufnahme. MIDI-Tasten gehen denselben Weg.
 - **Für Screenreader und Tests** steht jede Note zusätzlich als Text in `#roll-notes`. Alles, was die Maus kann, geht auch mit der Tastatur.
 - **Ausschnitt und Umrechnung** zwischen Bildpunkt, Tick und Tonhöhe sind reine Funktionen in `viewport.ts`.
 - **Lange Noten und Akkorde im Step Sequencer:** Eine Spur, die nicht mehr in Felder passt (`isMelody`), zeigt dort statt der Felder ihre Noten im Kleinen. Ein Klick öffnet die Piano Roll. So kann das Raster nichts zerstören, was es nicht darstellen kann.

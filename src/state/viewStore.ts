@@ -17,8 +17,8 @@ interface ViewState {
   chordSize: 1 | 3 | 4
   /** The panel beside the piano roll. */
   dock: 'sound' | 'chords' | null
-  /** The letters of the computer keyboard play notes. */
-  typing: boolean
+  /** The list of all keys is open. */
+  shortcuts: boolean
   /** Another key for the song takes its notes along. */
   notesFollowKey: boolean
 }
@@ -34,7 +34,7 @@ export const useView = create<ViewState>()(() => ({
   ghosts: true,
   chordSize: 1,
   dock: hasRoomForDock ? 'sound' : null,
-  typing: false,
+  shortcuts: false,
   notesFollowKey: true,
 }))
 

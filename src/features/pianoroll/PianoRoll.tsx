@@ -1,13 +1,16 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import type { Note } from '../../core/schema'
 import { patternTicks } from '../../core/timing'
+import { findSound } from '../../library/catalog'
 import { selectActivePattern, selectActiveTrack, useProject } from '../../state/projectStore'
 import { selectNotes, setRoll, useRoll } from '../../state/rollStore'
+import { useSettings } from '../../state/settingsStore'
 import { useView } from '../../state/viewStore'
 import { trackStyle } from '../../ui/force'
 import { InstrumentPanel } from '../instrument/InstrumentPanel'
 import { PatternBar } from '../sequencer/PatternBar'
 import { HarmonyPanel } from './HarmonyPanel'
+import { KeyStrip } from './KeyStrip'
 import { Overview } from './Overview'
 import { RollStage } from './RollStage'
 import { Toolbar } from './Toolbar'
@@ -20,9 +23,17 @@ export function PianoRoll() {
   const pattern = useProject(selectActivePattern)
   const track = useProject(selectActiveTrack)
   const dock = useView((s) => s.dock)
+  const keyStrip = useSettings((s) => s.keyStrip)
+  const frame = useRef<HTMLDivElement>(null)
+  const byPointer = useRef(false)
   const notes = (track && pattern?.lanes[track.id]) ?? NO_NOTES
 
   useEffect(() => setRoll({ cursor: 0 }), [track?.id, pattern?.id])
+  // A bass starts low. Its sound knows where.
+  useEffect(
+    () => setRoll({ cursorPitch: findSound(track?.instrument.soundId ?? '')?.rootPitch ?? 60 }),
+    [track?.id], // eslint-disable-line react-hooks/exhaustive-deps
+  )
   // An undo can take back a note that was selected.
   useEffect(() => {
     const { selection } = useRoll.getState()
@@ -30,6 +41,9 @@ export function PianoRoll() {
     const known = notes.filter((n) => selection.has(n.id))
     if (known.length !== selection.size) selectNotes(known.map((n) => n.id))
   }, [notes])
+
+  // The keys belong to the notes from the start, and again after every click on a control.
+  useEffect(() => focusStage(frame.current), [])
 
   if (!project || !pattern) return null
   if (!track) {
@@ -44,7 +58,24 @@ export function PianoRoll() {
   }
   const end = patternTicks(pattern, project.timeSignature)
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div
+      ref={frame}
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
+      onPointerDown={() => (byPointer.current = true)}
+      onKeyDown={() => (byPointer.current = false)}
+      onChange={(event) => {
+        if (byPointer.current && event.target instanceof HTMLSelectElement) {
+          focusStage(event.currentTarget)
+        }
+      }}
+      onClick={(event) => {
+        // Only after a real click. Who walks with Tab stays where they are.
+        const { target, detail } = event
+        if (detail > 0 && target instanceof Element && target.closest('button')) {
+          focusStage(event.currentTarget)
+        }
+      }}
+    >
       <PatternBar project={project} pattern={pattern} unit="bars" />
       <Toolbar project={project} track={track} notes={notes} end={end} />
       <div className="relative flex min-h-0 flex-1">
@@ -66,6 +97,18 @@ export function PianoRoll() {
           </aside>
         )}
       </div>
+      {keyStrip && (
+        <div style={trackStyle(track.color)}>
+          <KeyStrip project={project} track={track} />
+        </div>
+      )}
     </div>
   )
+}
+
+/** Gives the keyboard to the notes, unless somebody is typing or a menu has just opened. */
+function focusStage(frame: HTMLElement | null): void {
+  if (document.querySelector('dialog[open], [popover]:popover-open')) return
+  if (document.activeElement?.matches('input, textarea')) return
+  frame?.querySelector<HTMLElement>('[data-roll]')?.focus({ preventScroll: true })
 }

@@ -4,11 +4,12 @@ import { midiFileIn, readMidi, usePendingMidi } from '../../app/midiFiles'
 import { useProject } from '../../state/projectStore'
 import { updateSettings, useSettings } from '../../state/settingsStore'
 import { showToast } from '../../state/toastStore'
-import { useView } from '../../state/viewStore'
+import { setView, useView } from '../../state/viewStore'
 import { LibraryPanel } from '../library/LibraryPanel'
 import { SettingsDialog } from '../settings/SettingsDialog'
 import { MidiImportDialog } from './MidiImportDialog'
 import { ProjectDialog } from './ProjectDialog'
+import { ShortcutsDialog } from './ShortcutsDialog'
 import { StatusBar } from './StatusBar'
 import { TopBar } from './TopBar'
 import { VIEWS } from './views'
@@ -21,6 +22,7 @@ export function Workspace() {
   const [drawer, setDrawer] = useState(false)
   const libraryOpen = compact ? drawer : pinned
   const view = useView((s) => s.view)
+  const shortcuts = useView((s) => s.shortcuts)
   const [dialog, setDialog] = useState<'details' | 'settings' | null>(null)
   const midi = usePendingMidi((s) => s.file)
   if (!project) return null
@@ -66,6 +68,7 @@ export function Workspace() {
       <StatusBar />
       {dialog === 'details' && <ProjectDialog project={project} onClose={() => setDialog(null)} />}
       {midi && <MidiImportDialog file={midi} project={project} />}
+      {shortcuts && <ShortcutsDialog onClose={() => setView({ shortcuts: false })} />}
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
     </div>
   )

@@ -5,6 +5,7 @@ import { findSound } from '../library/catalog'
 import { useProject } from '../state/projectStore'
 import { updateSettings, useSettings } from '../state/settingsStore'
 import { showToast } from '../state/toastStore'
+import { pressKey } from './keyboard'
 import { pressTrack } from './playing'
 
 /**
@@ -75,7 +76,7 @@ function noteOn(channel: number, pitch: number, velocity: number): void {
     if (!target) return
     release = pressTrack(target.id, { velocity })
   } else {
-    release = pressTrack(track.id, { velocity, pitch })
+    release = pressKey(track.id, [pitch], velocity)
   }
   down.set(channel * 128 + pitch, release)
 }
@@ -142,6 +143,8 @@ export async function connectMidi(): Promise<void> {
     updateSettings({ midi: true })
     listen()
     const { inputs, hint } = useMidi.getState()
+    // Who plugs in a piano wants to play it first, and says when to write.
+    if (inputs.length) updateSettings({ stepInput: false })
     showToast(inputs.length ? `${inputs.join(', ')} connected` : hint)
   } catch (error) {
     console.error('MIDI access was refused', error)

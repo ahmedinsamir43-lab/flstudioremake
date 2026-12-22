@@ -73,7 +73,7 @@ Oben auf **Piano roll** wechseln. Bearbeitet wird die Spur, die links in der Wer
 - **Anschlagstärke** steht unter den Noten. Quer ziehen zeichnet einen Verlauf.
 - Strg und Mausrad zoomt, Alt und Mausrad ändert die Höhe der Zeilen.
 
-Ohne Keyboard spielen: Das Tastatursymbol macht aus den Buchstaben ein Klavier, `A S D F …` sind weiße Tasten, `W E T Y U O P` schwarze. Ein **MIDI-Keyboard** verbindet das Steckersymbol daneben, in Chrome, Edge und Firefox. Gespieltes landet bei laufender Aufnahme mit Anschlagstärke und Länge im Pattern.
+**Mit der Computertastatur schreiben:** Unter den Noten liegt ein kleines Klavier mit den Buchstaben deiner Tastatur. `A S D F …` sind weiße Tasten, `W E T Z U O P` schwarze. Jede Taste spielt ihre Note, schreibt sie an den Cursor und rückt weiter, zusammen gedrückte Tasten werden ein Akkord. **Play** statt **Write** spielt nur. Auf dem Handy lässt sich dasselbe Klavier antippen. `?` zeigt alle Tasten. Ein **MIDI-Keyboard** verbindet das Steckersymbol in der Leiste, in Chrome, Edge und Firefox. Gespieltes landet bei laufender Aufnahme mit Anschlagstärke und Länge im Pattern.
 
 **MIDI-Dateien** auf das Fenster ziehen oder über **File → Import a MIDI file** öffnen. Vor dem Import lässt sich je Stimme wählen, auf welche Spur sie kommt. **File → Export the pattern as MIDI** schreibt das ganze Pattern, das Menü einer Spur nur diese Spur.
 
@@ -89,19 +89,25 @@ Ohne Keyboard spielen: Das Tastatursymbol macht aus den Buchstaben ein Klavier, 
 | `Strg S` | Sofort speichern |
 | Pfeile, `Enter`, `+`, `-`, `Entf` | Im Raster bewegen, setzen, Stärke ändern, löschen |
 | `Alt Enter` oder Alt und Klick | Roll |
+| `?` | Übersicht aller Tasten |
 
 In der Piano Roll:
 
 | Taste | Wirkung |
 | --- | --- |
 | `B` / `V` | Zeichnen / Auswählen |
-| `Enter` | Note am Cursor schreiben und weiterrücken |
+| `A` bis `Ö`, dazu `W` `E` `T` `Z` `U` `O` `P` | Klaviertasten: Note spielen und am Cursor schreiben. Zusammen gedrückt ein Akkord |
+| `Y` / `X` | Oktave tiefer / höher |
+| `I` | Zwischen Schreiben und nur Spielen wechseln |
+| `N` | Tasten unter den Noten zeigen oder ausblenden. Ausgeblendet ist `L` wieder der Loop |
+| `Enter` | Letzte Note noch einmal schreiben und weiterrücken |
+| Rücktaste | Letzte Note oder letzten Akkord zurücknehmen |
 | Pfeile | Auswahl verschieben, ohne Auswahl den Cursor |
-| Umschalt und Pfeile | hoch, runter: Oktave. links, rechts: Länge |
+| Umschalt und Pfeile | hoch, runter: Oktave. links, rechts: Länge der Auswahl oder der nächsten Note |
+| `Pos1` / `Ende` | An den Anfang / hinter die letzte Note |
 | `,` / `.` | Vorige / nächste Note auswählen |
 | `Strg A` / `C` / `X` / `V` / `D` | Alles auswählen / kopieren / ausschneiden / einfügen / dahinter wiederholen |
 | `Q` / `Entf` / `Esc` | Quantisieren / löschen / Auswahl aufheben |
-| `Z` / `X` | Oktave tiefer / höher, wenn die Buchstaben Noten spielen |
 
 ## Speichern
 

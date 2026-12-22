@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lowestKey, PIANO_KEYS, useKeyLabels } from '../../app/keyboard'
 import { useHeld } from '../../app/playing'
 import { engine } from '../../app/services'
 import { snapTicks } from '../../app/rollActions'
@@ -7,6 +8,7 @@ import type { Note, Pattern, Project, Track } from '../../core/schema'
 import { patternTicks, removeSwing } from '../../core/timing'
 import { findSound } from '../../library/catalog'
 import { useRoll } from '../../state/rollStore'
+import { useSettings } from '../../state/settingsStore'
 import { useView } from '../../state/viewStore'
 import { NoteList } from './NoteList'
 import { paint, readPalette, type Marquee, type Palette } from './paint'
@@ -17,6 +19,7 @@ import {
   fit,
   FORCE_HEIGHT,
   KEYS_WIDTH,
+  reveal,
   RULER_HEIGHT,
   showsAny,
   xOf,
@@ -33,6 +36,7 @@ interface Props {
 
 const NO_NOTES: readonly Note[] = []
 const NOTHING: ReadonlySet<never> = new Set()
+const NO_LETTERS: ReadonlyMap<number, string> = new Map()
 /** A lower limit for the flash of a key, so that short notes are seen as well. */
 const SHORTEST_FLASH = 120
 
@@ -48,7 +52,9 @@ export function RollStage({ project, pattern, track }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const playhead = useRef<HTMLDivElement>(null)
   const view = useViewport()
-  const { selection, cursor, cursorPitch } = useRoll()
+  const { selection, cursor, cursorPitch, noteLength, octave } = useRoll()
+  const { keyStrip, stepInput } = useSettings()
+  const labels = useKeyLabels()
   const snap = useView((s) => s.snap)
   const showGhosts = useView((s) => s.ghosts)
   const held = useHeld((s) => s.keys)
@@ -98,6 +104,26 @@ export function RollStage({ project, pattern, track }: Props) {
       : Math.abs(v.top + v.height / 2 - (127.5 - home) * v.row) < v.height / 2
     setViewport(confine(visible ? v : centreOn(v, notes, home), end))
   }, [track.id, pattern.id, end])
+
+  // The cursor moves with the keyboard, also to places that are not on the screen.
+  useEffect(
+    () =>
+      useRoll.subscribe((now, before) => {
+        const v = useViewport.getState()
+        if (v.width === 0) return
+        const moved = now.cursor !== before.cursor
+        const turned = now.cursorPitch !== before.cursorPitch
+        const pitch = turned ? now.cursorPitch : null
+        if (moved || turned) setViewport(reveal(v, latest.current.end, now.cursor, pitch))
+      }),
+    [],
+  )
+
+  const letters = useMemo(() => {
+    if (!keyStrip) return NO_LETTERS
+    const low = lowestKey(track.instrument.soundId, octave)
+    return new Map(PIANO_KEYS.map((code, step) => [low + step, labels[code] ?? '']))
+  }, [keyStrip, track.instrument.soundId, octave, labels])
 
   const ghosts = useMemo(
     () =>
@@ -149,7 +175,9 @@ export function RollStage({ project, pattern, track }: Props) {
         grid: snap === 'off' ? 120 : snapTicks(snap, timeSignature),
         cursor,
         cursorPitch,
-        focused,
+        cursorLength: noteLength,
+        focused: focused || (keyStrip && stepInput),
+        letters,
         lit: lit.size ? lit : NOTHING,
         playing: playing.size ? playing : NOTHING,
         hoverPitch,

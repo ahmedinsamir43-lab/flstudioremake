@@ -121,6 +121,38 @@ export function deleteSelected(): void {
   selectNotes([])
 }
 
+/**
+ * Backspace without a selection, as in a text: takes back the last note or
+ * chord before the cursor and goes there.
+ */
+export function takeBack(): void {
+  const context = rollContext()
+  if (!context) return
+  const { cursor } = useRoll.getState()
+  const before = context.notes.filter((n) => n.start < cursor)
+  if (!before.length) {
+    announce('Nothing before the cursor')
+    return
+  }
+  const start = Math.max(...before.map((n) => n.start))
+  const last = before.filter((n) => n.start === start)
+  eraseNotes(new Set(last.map((n) => n.id)))
+  setRoll({ cursor: start, cursorPitch: last[0]!.pitch })
+  announce(`Took back ${count(last)}`)
+}
+
+/** Home and End. The end is behind the last note, where the next one goes. */
+export function jumpTo(place: 'start' | 'end'): void {
+  const context = rollContext()
+  if (!context) return
+  const { notes, end, project } = context
+  const behind = Math.max(0, ...notes.map((n) => n.start + n.duration))
+  const cursor = place === 'start' ? 0 : Math.min(end, behind)
+  selectNotes([])
+  setRoll({ cursor })
+  announce(`Cursor at ${where(cursor, project)}`)
+}
+
 /** Moves the selection, or the cursor if nothing is selected. */
 export function nudge(steps: number, pitches: number, octave = false): void {
   const context = rollContext()
@@ -185,6 +217,26 @@ export function stretchSelected(steps: number): void {
   const notes = selected(context)
   if (notes.length)
     writeNotes('note length', resizeNotes(notes, steps * snap, snap, context.end), 'stretch-keys')
+  else {
+    const lengths = noteLengths(context.project.timeSignature)
+    const { noteLength } = useRoll.getState()
+    const next =
+      steps > 0
+        ? lengths.find(([ticks]) => ticks > noteLength)
+        : lengths.findLast(([ticks]) => ticks < noteLength)
+    if (!next) return
+    setRoll({ noteLength: next[0] })
+    announce(`New notes are ${next[1]} long`)
+  }
+}
+
+/** Lengths a new note can have, shortest first. */
+export const noteLengths = (ts: TimeSignature): readonly (readonly [number, string])[] => {
+  const bar = ticksPerBar(ts)
+  const shorter = (['1/32', '1/16', '1/8', '1/4', '1/2'] as const)
+    .map((snap) => [SNAP_TICKS[snap], snap] as const)
+    .filter(([ticks]) => ticks < bar)
+  return [...shorter, [bar, '1 bar']]
 }
 
 /** Walks from note to note, for people who do not use a pointer. */
@@ -313,7 +365,45 @@ export function insertAtCursor(): void {
   const context = rollContext()
   if (!context) return
   const { cursorPitch, noteLength } = useRoll.getState()
-  insertPitches(notesFor(cursorPitch, context.project), noteLength, 'draw note')
+  const notes = insertPitches(notesFor(cursorPitch, context.project), noteLength, {
+    label: 'draw note',
+  })
+  hearNotes(notes)
+}
+
+/** Keys that go down within this many milliseconds are one chord. */
+const TOGETHER = 100
+/** The step that was typed last, for the other keys of its chord. */
+let typed = { start: 0, next: -1, at: 0, down: 0, count: 0 }
+
+/**
+ * Writes what a key plays at the cursor and moves on. More keys pressed at the
+ * same moment join in. `now` is when the finger did it, which can be a while ago
+ * if the page was busy. Call the result when the key goes up.
+ */
+export function typeNotes(pitches: readonly number[], velocity: number, now: number): () => void {
+  const { cursor, noteLength } = useRoll.getState()
+  const joins = typed.down > 0 && now - typed.at < TOGETHER && cursor === typed.next
+  if (!joins) typed = { start: cursor, next: -1, at: now, down: 0, count: typed.count + 1 }
+  const step = typed
+  const notes = insertPitches(pitches, noteLength, {
+    label: 'typed notes',
+    at: step.start,
+    velocity,
+    mergeKey: `typed-${step.count}`,
+    keepOthers: true,
+  })
+  const { project } = useProject.getState()
+  if (!notes.length || !project) return () => {}
+  step.at = now
+  step.next = useRoll.getState().cursor
+  step.down++
+  // Enter repeats the last note, and the arrows go on from it.
+  setRoll({ cursorPitch: pitches[0]! })
+  announce(describeNote(notes[0]!, project))
+  return () => {
+    step.down--
+  }
 }
 
 /** Twice as many bars. The other tracks repeat, this one goes on with the next note. */
@@ -324,31 +414,51 @@ function grow(project: Project, pattern: Pattern, trackId: string, bars: number)
   return removeNotes(longer, pattern.id, trackId, new Set(copies.map((n) => n.id)))
 }
 
-function insertPitches(pitches: readonly number[], duration: number, label: string): void {
+interface Insertion {
+  label: string
+  /** Left out, the notes go to the cursor. */
+  at?: number
+  velocity?: number
+  mergeKey?: string
+  /** Notes that start at the same place stay. Otherwise a chord replaces them. */
+  keepOthers?: boolean
+}
+
+function insertPitches(
+  pitches: readonly number[],
+  duration: number,
+  {
+    label,
+    at: start = useRoll.getState().cursor,
+    velocity = DEFAULT_VELOCITY,
+    mergeKey,
+    keepOthers,
+  }: Insertion,
+): readonly Note[] {
   const context = rollContext()
-  if (!context) return
+  if (!context) return NONE
   const { pattern, track, project, notes: lane } = context
-  const start = useRoll.getState().cursor
   const isFull = start >= context.end
   const bars = isFull ? pattern.bars * 2 : pattern.bars
   if (bars > BARS_MAX) {
     announce('The pattern is full. Move the cursor back to go on')
-    return
+    return NONE
   }
   const end = bars * ticksPerBar(project.timeSignature)
   const length = Math.min(duration, end - start)
   const notes = pitches.map((pitch) =>
-    createNote({ start, duration: length, pitch, velocity: DEFAULT_VELOCITY }),
+    createNote({ start, duration: length, pitch, velocity }),
   )
-  // A chord takes the place of what started there.
-  const old = new Set(pitches.length > 1 ? lane.filter((n) => n.start === start).map((n) => n.id) : [])
+  const isReplaced = (n: Note) =>
+    n.start === start && (pitches.includes(n.pitch) || (pitches.length > 1 && !keepOthers))
+  const old = new Set(lane.filter(isReplaced).map((n) => n.id))
   edit(label, (p) => {
     const roomy = isFull ? grow(p, pattern, track.id, bars) : p
     return putNotes(removeNotes(roomy, pattern.id, track.id, old), pattern.id, track.id, notes)
-  })
+  }, mergeKey)
   selectNotes([])
-  hearNotes(notes)
   setRoll({ cursor: start + length })
+  return notes
 }
 
 /** Where chords of a track lie: near the pitch its sound was made for, but not in the mud. */
@@ -366,7 +476,7 @@ export function insertChord(chord: KeyChord): void {
     before.length > 2 ? before.map((n) => n.pitch) : [],
     chordCentre(context.track),
   )
-  insertPitches(pitches, ticksPerBar(context.project.timeSignature), 'chord')
+  hearNotes(insertPitches(pitches, ticksPerBar(context.project.timeSignature), { label: 'chord' }))
   announce(`${chord.name} written`)
 }
 

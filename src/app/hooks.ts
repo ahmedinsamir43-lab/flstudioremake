@@ -7,11 +7,16 @@ export function useTransport<T extends string | boolean>(pick: (state: Transport
   return useSyncExternalStore(engine.subscribe, () => pick(engine.getState()))
 }
 
-const compact = matchMedia('(width < 60rem)')
-const watchCompact = (listener: () => void) => {
-  compact.addEventListener('change', listener)
-  return () => compact.removeEventListener('change', listener)
+const watchers = (query: string) => {
+  const list = matchMedia(query)
+  const watch = (listener: () => void) => {
+    list.addEventListener('change', listener)
+    return () => list.removeEventListener('change', listener)
+  }
+  return () => useSyncExternalStore(watch, () => list.matches)
 }
 
 /** Too narrow for the library beside the editor. The same limit as the `max-wide:` variant. */
-export const useCompact = () => useSyncExternalStore(watchCompact, () => compact.matches)
+export const useCompact = watchers('(width < 60rem)')
+/** A phone. The same limit as the `max-md:` variant. */
+export const usePhone = watchers('(width < 48rem)')

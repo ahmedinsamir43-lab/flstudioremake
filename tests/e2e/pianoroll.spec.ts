@@ -134,6 +134,77 @@ test('a melody can be written with the keyboard alone', async ({ page }) => {
   expect(await pitches(page)).toEqual(['C4'])
 })
 
+test('letters write notes and chords one after another', async ({ page }) => {
+  await openRoll(page, 'Typed')
+  // Nothing to switch on and nowhere to click first.
+  await page.keyboard.press('a')
+  await page.keyboard.press('d')
+  await page.keyboard.down('a')
+  await page.keyboard.down('d')
+  await page.keyboard.down('g')
+  for (const key of ['a', 'd', 'g']) await page.keyboard.up(key)
+  expect(await notes(page)).toEqual([
+    'C4, bar 1, beat 1, 0.5 beats, force 100',
+    'E4, bar 1, beat 1.5, 0.5 beats, force 100',
+    'C4, bar 1, beat 2, 0.5 beats, force 100',
+    'E4, bar 1, beat 2, 0.5 beats, force 100',
+    'G4, bar 1, beat 2, 0.5 beats, force 100',
+  ])
+  // A chord is one step back, with either key.
+  await page.keyboard.press('Backspace')
+  expect(await pitches(page)).toEqual(['C4', 'E4'])
+  await page.keyboard.press('Control+z')
+  expect(await pitches(page)).toHaveLength(5)
+  await page.keyboard.press('Control+z')
+  expect(await pitches(page)).toEqual(['C4', 'E4'])
+
+  // Longer notes an octave up, still without the mouse.
+  await page.keyboard.press('End')
+  await page.keyboard.press('Shift+ArrowRight')
+  await expect(page.getByRole('combobox', { name: 'Length of new notes' })).toHaveValue('480')
+  await page.keyboard.press('x')
+  await page.keyboard.press('Shift+h')
+  expect((await notes(page)).at(-1)).toBe('A5, bar 1, beat 2, 1 beat, force 127')
+
+  // Only playing leaves nothing behind.
+  await page.keyboard.press('i')
+  await page.keyboard.press('a')
+  expect(await pitches(page)).toHaveLength(3)
+})
+
+test('the arrows still move notes after a click on a button', async ({ page }) => {
+  await openRoll(page, 'Focus')
+  await page.keyboard.press('a')
+  await page.getByRole('button', { name: 'Select', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Snap' }).selectOption('1/4')
+  await page.getByRole('button', { name: 'Draw', exact: true }).click()
+  await page.keyboard.press('Control+a')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Shift+ArrowUp')
+  expect(await notes(page)).toEqual(['C5, bar 1, beat 2, 0.5 beats, force 100'])
+})
+
+test('the keys below the notes can be clicked and hidden', async ({ page }) => {
+  await openRoll(page, 'Strip')
+  const strip = page.getByRole('region', { name: 'Keyboard' })
+  await strip.getByRole('button', { name: 'E4, key D' }).click()
+  await strip.getByRole('button', { name: 'Play', exact: true }).click()
+  await strip.getByRole('button', { name: 'G4, key G' }).click()
+  expect(await pitches(page)).toEqual(['E4'])
+  await strip.getByRole('button', { name: 'Hide keys' }).click()
+  await expect(strip).toHaveCount(0)
+  // Now L is the loop again, and the choice outlives the page.
+  await isOn(page.getByRole('button', { name: 'Loop' }), true)
+  await page.keyboard.press('l')
+  await isOn(page.getByRole('button', { name: 'Loop' }), false)
+  await page.reload()
+  await page.getByRole('button', { name: 'Piano roll', exact: true }).click()
+  await expect(roll(page)).toBeVisible()
+  await expect(strip).toHaveCount(0)
+  await page.keyboard.press('?')
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible()
+})
+
 test('chords from the key are clicked, suggested and written as a progression', async ({ page }) => {
   await openRoll(page, 'Harmony')
   await page.getByRole('button', { name: 'Triad' }).click()
@@ -425,9 +496,8 @@ test.describe('played by hand', () => {
     await expect(steps).toHaveCount(1)
   })
 
-  test('letters play notes once that is switched on', async ({ page }) => {
+  test('letters are recorded while the beat plays', async ({ page }) => {
     await openRoll(page, 'Letters')
-    await page.getByRole('button', { name: 'Play with the keyboard' }).click()
     await page.keyboard.press('r')
     await expect(page.locator('[data-position]')).toHaveText(/^1\.2/)
     await page.keyboard.down('d')

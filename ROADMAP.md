@@ -56,6 +56,7 @@ Ob ein Beat mit Rolls und Zufall nach dem Neuladen gleich klingt, prüft ein eig
 - [x] Synthesizer: zwei Oszillatoren, Rauschen, Unison, Filter, Hüllkurve, LFO, Glide, 17 Klänge
 - [x] Sampler beachtet auf Wunsch die Notenlänge
 - [x] MIDI-Keyboards über Web MIDI und Buchstabentastatur, Aufnahme mit Anschlagstärke und Länge
+- [x] Noten und Akkorde ohne laufenden Beat Schritt für Schritt eintippen, Klavier unter den Noten, Übersicht aller Tasten
 - [x] MIDI-Dateien importieren und exportieren
 - [x] Eigene Farbe je Spur, neue Kopfleiste mit Transport und Ausgang
 - [ ] Test mit einem echten MIDI-Keyboard. Geprüft ist bisher mit nachgestellten MIDI-Nachrichten
