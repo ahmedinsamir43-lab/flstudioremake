@@ -10,6 +10,9 @@ export function startSoundDrag(event: DragEvent, sound: Sound): void {
   event.dataTransfer.effectAllowed = 'copy'
 }
 
+export const holdsSound = ({ types }: DataTransfer) => types.includes(TYPE)
+export const soundIn = (data: DataTransfer) => findSound(data.getData(TYPE))
+
 type FilesHandler = (files: Promise<readonly Found[]>) => void
 
 /** Makes an element accept audio files from the disk. */

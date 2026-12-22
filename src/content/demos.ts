@@ -117,6 +117,22 @@ export const demos: readonly Recipe[] = [
         },
       },
     ],
+    song: {
+      parts: [
+        { section: 'Intro', pattern: 'Intro', bars: 4 },
+        { section: 'Verse', pattern: 'Verse', bars: 8 },
+        { section: 'Chorus', pattern: 'Hook', bars: 8 },
+        { section: 'Verse', pattern: 'Verse', bars: 8 },
+        { section: 'Chorus', pattern: 'Hook', bars: 8 },
+        { section: 'Outro', pattern: 'Intro', bars: 4 },
+      ],
+      effects: [
+        { sound: 'factory.fx.bellows', seconds: 2, at: 12, leadsIn: true, gainDb: -8 },
+        { sound: 'factory.fx.drop-hammer', seconds: 2.6, at: 12, gainDb: -6 },
+        { sound: 'factory.fx.bellows', seconds: 2, at: 28, leadsIn: true, gainDb: -8 },
+        { sound: 'factory.fx.drop-hammer', seconds: 2.6, at: 28, gainDb: -6 },
+      ],
+    },
   },
   {
     id: 'demo-sunday-rust',
@@ -199,5 +215,15 @@ export const demos: readonly Recipe[] = [
         },
       },
     ],
+    song: {
+      parts: [
+        { section: 'Intro', pattern: 'Break', bars: 4 },
+        { section: 'Verse', pattern: 'Groove', bars: 8 },
+        { section: 'Bridge', pattern: 'Break', bars: 4 },
+        { section: 'Verse', pattern: 'Groove', bars: 8 },
+        { section: 'Outro', pattern: 'Break', bars: 2 },
+      ],
+      effects: [{ sound: 'factory.fx.quench', seconds: 1.8, at: 4, gainDb: -14 }],
+    },
   },
 ]

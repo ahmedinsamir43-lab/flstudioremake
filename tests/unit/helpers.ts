@@ -1,3 +1,4 @@
+import { createArrangement } from '../../src/core/arrangement'
 import { addTrack, createPattern, createTrack, type SoundRef } from '../../src/core/commands'
 import type { SampleInfo } from '../../src/core/samples'
 import { SCHEMA_VERSION, type Project } from '../../src/core/schema'
@@ -35,6 +36,7 @@ export function emptyProject(patch: Partial<Project> = {}): Project {
     swing: 50,
     tracks: [],
     patterns: [createPattern('Pattern 1')],
+    arrangement: createArrangement(),
     master: { gainDb: 0 },
     ...patch,
   }

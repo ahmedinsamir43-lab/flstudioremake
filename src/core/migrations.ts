@@ -1,4 +1,4 @@
-import { projectSchema, SCHEMA_VERSION, type Project } from './schema'
+import { projectSchema, SCHEMA_VERSION, type Clip, type Project, type Row } from './schema'
 
 /** A message that can be shown to the user as it is. */
 export class ProjectFormatError extends Error {
@@ -70,7 +70,43 @@ const migrations: Record<number, (doc: Raw) => Raw> = {
       }
     }),
   }),
+  // The arrangement, and a colour per pattern for its clips.
+  4: (doc) => ({
+    ...doc,
+    schemaVersion: 5,
+    patterns: Array.isArray(doc.patterns)
+      ? doc.patterns.map((pattern: unknown, i) =>
+          isRecord(pattern) ? { ...pattern, color: PATTERN_COLORS_IN_5[i % 10] } : pattern,
+        )
+      : doc.patterns,
+    arrangement: {
+      rows: Array.from({ length: 6 }, (_, i) => ({
+        id: `row-${i + 1}`,
+        name: `Row ${i + 1}`,
+        groupId: null,
+        mute: false,
+        solo: false,
+      })),
+      groups: [],
+      clips: [],
+      sections: [],
+      loop: null,
+    },
+  }),
 }
+
+const PATTERN_COLORS_IN_5 = [
+  'cobalt',
+  'brass',
+  'plum',
+  'moss',
+  'ember',
+  'indigo',
+  'verdigris',
+  'rust',
+  'violet',
+  'ash',
+] as const
 
 /** Instruments of version 3 that die away slowly once their key goes up. */
 const HELD_IN_3 = /^factory\.(piano|guitar|strings|brass|wood|organ|voice)\./
@@ -114,8 +150,29 @@ export function parseProject(raw: unknown): Project {
   return dropOrphans(result.data)
 }
 
-/** Notes of tracks that no longer exist would be invisible and undeletable. */
-function dropOrphans(project: Project): Project {
+/** Leftovers of things that no longer exist would be invisible and undeletable. */
+const dropOrphans = (project: Project): Project => dropLostClips(dropLostNotes(project))
+
+function dropLostClips(project: Project): Project {
+  const { arrangement, patterns } = project
+  const rows = new Set(arrangement.rows.map((r) => r.id))
+  const groups = new Set(arrangement.groups.map((g) => g.id))
+  const known = new Set(patterns.map((p) => p.id))
+  const isFine = (clip: Clip) =>
+    rows.has(clip.rowId) && (clip.type === 'audio' || known.has(clip.patternId))
+  const isLost = ({ groupId }: Row) => groupId !== null && !groups.has(groupId)
+  if (arrangement.clips.every(isFine) && !arrangement.rows.some(isLost)) return project
+  return {
+    ...project,
+    arrangement: {
+      ...arrangement,
+      rows: arrangement.rows.map((row) => (isLost(row) ? { ...row, groupId: null } : row)),
+      clips: arrangement.clips.filter(isFine),
+    },
+  }
+}
+
+function dropLostNotes(project: Project): Project {
   const known = new Set(project.tracks.map((t) => t.id))
   const isClean = project.patterns.every((p) =>
     [p.lanes, p.divisions].every((entries) => Object.keys(entries).every((k) => known.has(k))),

@@ -1,3 +1,4 @@
+import { createArrangement } from './arrangement'
 import { addTrack, createPattern, setTrackSound, updateTrack, type SoundRef } from './commands'
 import { newId } from './id'
 import type { Project, Track } from './schema'
@@ -15,6 +16,7 @@ export const kitFromProject = (project: Project, name: string): Kit => ({
   createdAt: Date.now(),
   tracks: project.tracks.map(audible),
   patterns: [createPattern('Pattern 1')],
+  arrangement: createArrangement(),
 })
 
 /** A new project that starts with the tracks of a kit. */
@@ -23,6 +25,7 @@ export const projectFromKit = (kit: Kit): Project => ({
   id: newId(),
   tracks: kit.tracks.map((track) => ({ ...track, id: newId() })),
   patterns: [createPattern('Pattern 1')],
+  arrangement: createArrangement(),
 })
 
 /** Mute and solo belong to a moment, not to a kit. */

@@ -77,7 +77,7 @@ export function OutputStrip() {
       aria-label="Output level"
       data-hint="What leaves the speakers: loudness over the last seconds and the highest peak in dB"
     >
-      <canvas ref={canvas} className="rounded-sm bg-well max-[72rem]:hidden" style={{ width: WIDTH, height: HEIGHT }} />
+      <canvas ref={canvas} className="rounded-sm bg-well max-xl:hidden" style={{ width: WIDTH, height: HEIGHT }} />
       <span className="tabular w-11 text-right text-sm text-ink-2">
         <span ref={readout}>-∞</span>
       </span>

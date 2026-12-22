@@ -1,5 +1,12 @@
 import { laneSwing } from './grid'
-import { CHANCE_MAX, type Note, type Pattern, type Project, type Track } from './schema'
+import {
+  CHANCE_MAX,
+  type Note,
+  type Pattern,
+  type PatternClip,
+  type Project,
+  type Track,
+} from './schema'
 import { applySwing, patternTicks, ticksPerBar, ticksPerBeat } from './timing'
 
 export interface ScheduledNote {
@@ -11,6 +18,8 @@ export interface ScheduledNote {
   length: number
   /** Which hit of a roll this is, 0 for a plain note. */
   part: number
+  /** The clip it comes from while the song plays. */
+  clip?: PatternClip
 }
 
 export interface ScheduledClick {
@@ -38,12 +47,15 @@ export function playsInPass(note: Pick<Note, 'id' | 'chance'>, pass: number): bo
  * This is the only place that decides what plays when. The live engine and the
  * offline renderer both call it, so an export cannot drift from playback.
  * Windows may be longer than the pattern and may cross the loop point.
+ *
+ * @param passed Passes that count as played before. It only matters for chances.
  */
 export function collectNotes(
   project: Project,
   pattern: Pattern,
   from: number,
   to: number,
+  passed = 0,
 ): ScheduledNote[] {
   const length = patternTicks(pattern, project.timeSignature)
   const events: ScheduledNote[] = []
@@ -64,7 +76,7 @@ export function collectNotes(
         for (let pass = Math.max(0, Math.ceil((from - performed) / length)); ; pass++) {
           const at = performed + pass * length
           if (at >= to) break
-          if (playsInPass(note, pass)) {
+          if (playsInPass(note, passed + pass)) {
             events.push({ track, note, offset: at - from, length: held, part })
           }
         }
@@ -78,13 +90,19 @@ export function collectNotes(
  * Notes that began before `tick` and are still held there, for a start in the
  * middle of a pattern. Rolls are left out, their next hit comes by itself.
  */
-export function collectHeld(project: Project, pattern: Pattern, tick: number): ScheduledNote[] {
+export function collectHeld(
+  project: Project,
+  pattern: Pattern,
+  tick: number,
+  { pass = 0, since = 0 }: { pass?: number; /** Notes from before this tick never began. */ since?: number } = {},
+): ScheduledNote[] {
   return project.tracks.flatMap((track) => {
     const swing = laneSwing(project, pattern, track.id)
     return (pattern.lanes[track.id] ?? []).flatMap((note) => {
+      const start = applySwing(note.start, swing)
       const end = applySwing(note.start + note.duration, swing)
-      const held = note.repeat === 1 && applySwing(note.start, swing) < tick && end > tick
-      return held && playsInPass(note, 0)
+      const held = note.repeat === 1 && start >= since && start < tick && end > tick
+      return held && playsInPass(note, pass)
         ? [{ track, note, offset: 0, length: end - tick, part: 0 }]
         : []
     })

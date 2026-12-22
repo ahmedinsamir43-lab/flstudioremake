@@ -60,12 +60,12 @@ Oben steht, was immer gilt: Datei, Transport, Ausgang, darunter die Ansichten. L
 
 Eine Geste, mehrere Richtungen, möglichst ohne Werkzeugwechsel:
 
-| | Step Sequencer | Piano Roll |
-| --- | --- | --- |
-| Klick | setzt oder löscht | setzt |
-| Ziehen | hoch, runter formt die Kraft, seitlich malt | nach rechts hält die Note länger |
-| Alt | Roll | ohne Raster, auch neben der Tonart |
-| Umschalt | Akzent | kopiert beim Ziehen |
+| | Step Sequencer | Piano Roll | Arrangement |
+| --- | --- | --- | --- |
+| Klick | setzt oder löscht | setzt | setzt das gewählte Pattern |
+| Ziehen | hoch, runter formt die Kraft, seitlich malt | nach rechts hält die Note länger | nach rechts wiederholt das Pattern |
+| Alt | Roll | ohne Raster, auch neben der Tonart | ohne Raster |
+| Umschalt | Akzent | kopiert beim Ziehen | kopiert beim Ziehen |
 
 In der Bibliothek und bei den Akkorden gilt dasselbe: **einmal drücken hört, doppelklicken benutzt.**
 
@@ -77,7 +77,7 @@ Rückgängig statt Rückfrage: Löschen passiert sofort und lässt sich zurückh
 
 ## Regeln für neue Ansichten
 
-1. Farbe nur für Spuren und Pegel, dazu der Akzent. Clips im Arrangement und Kanäle im Mixer tragen die Farbe ihrer Spur.
+1. Farbe nur für Spuren und Pegel, dazu der Akzent. Clips im Arrangement tragen die Farbe ihres Patterns, Kanäle im Mixer die ihrer Spur.
 2. Jede Ansicht hat einen Gegenstand, der Platz und Farbe bekommt. Der Rest tritt zurück.
 3. Was noch nicht funktioniert, ist gesperrt und sagt, wann es kommt.
 4. Zählzeiten stehen in allen Spuren exakt untereinander, egal welches Raster eine Spur hat.

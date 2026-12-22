@@ -1,8 +1,8 @@
 # BEATFORGE
 
-Eine Musikproduktionsumgebung im Browser. Beats Schritt für Schritt bauen, Melodien und Akkorde in der Piano Roll schreiben, eigene Samples schneiden, sofort hören, speichern, weiterarbeiten.
+Eine Musikproduktionsumgebung im Browser. Beats Schritt für Schritt bauen, Melodien und Akkorde in der Piano Roll schreiben, eigene Samples schneiden, daraus einen ganzen Song bauen, sofort hören, speichern, weiterarbeiten.
 
-Aktueller Stand: **Phase 4** von 8. Was schon geht und was noch kommt, steht in [ROADMAP.md](ROADMAP.md).
+Aktueller Stand: **Phase 5** von 8. Was schon geht und was noch kommt, steht in [ROADMAP.md](ROADMAP.md).
 
 ## Als Web-App öffnen
 
@@ -87,6 +87,23 @@ Die Samples liegen im Browser dieses Geräts, nichts wird hochgeladen. Ob du Mus
 
 Unter **Bass → 808** stehen neben den drei Samples fünf spielbare: Slide, Hammer, Redline, Knock und Held Sub. Ihr Bedienfeld hat Pitch, Punch, Drop, Click, Drive, Tone, Glide und eine Hüllkurve. **Glide** gleitet zur nächsten Note, wenn sich zwei Noten berühren. Ohne **Hold** klingt jeder Schlag aus, auch wenn sein Schritt kurz ist.
 
+## Ein ganzer Song
+
+Oben auf **Arrangement** wechseln. Hier liegen Patterns und Aufnahmen als Clips auf Zeilen, von links nach rechts läuft der Song.
+
+- **Patterns platzieren:** Oben ein Pattern wählen und auf eine Zeile klicken, oder das Pattern aus der Leiste ziehen. Jede Zeile nimmt alles auf. **Lay out all patterns in a row** legt für den Anfang alle hintereinander.
+- **Aufnahmen platzieren:** Sounds aus der Bibliothek oder Audiodateien direkt auf eine Zeile ziehen, oder darunter für neue Zeilen.
+- **Clips bearbeiten:** in der Mitte ziehen verschiebt, mit Umschalt entsteht eine Kopie. Am rechten Rand ziehen macht ein Pattern länger, es wiederholt sich dann. Am linken Rand ziehen schneidet vorn etwas ab. Doppelklick öffnet das Pattern im Beat oder in der Piano Roll. Alt ignoriert das Raster.
+- **Schneiden:** Schere wählen und auf die Stelle klicken, oder `S` für einen Schnitt am Playhead.
+- **Aufnahmen formen:** Ist ein Audio-Clip ausgewählt, stehen in der Leiste **Gain**, **Fade in** und **Fade out**.
+- **Eigene Fassung:** Alle Clips eines Patterns ändern sich gemeinsam. **Own pattern** in der Leiste gibt dem ausgewählten Clip eine eigene Kopie.
+- **Abschnitte:** **Section** legt Intro, Verse, Chorus, Bridge oder Outro als farbigen Bereich an. Aus dem Menü eines Abschnitts lässt er sich samt Inhalt verdoppeln oder herausschneiden, der Rest des Songs rückt nach.
+- **Zeilen:** umbenennen, stumm schalten, solo hören, zu farbigen Gruppen zusammenfassen und einklappen.
+- **Wiederholen:** Im schmalen Streifen über den Taktzahlen einen Bereich ziehen. Ohne Bereich wiederholt sich der ganze Song.
+- **Springen:** Klick auf die Taktzahlen, auch während der Wiedergabe.
+
+**Pattern** und **Song** oben neben Play stellen sich nach der Ansicht. Was gerade läuft, läuft weiter, wenn du die Ansicht wechselst. Beide Demos auf der Startseite sind fertige Songs zum Auseinandernehmen.
+
 ## Melodien und Akkorde
 
 Oben auf **Piano roll** wechseln. Bearbeitet wird die Spur, die links in der Werkzeugleiste steht.
@@ -137,6 +154,20 @@ In der Piano Roll:
 | `,` / `.` | Vorige / nächste Note auswählen |
 | `Strg A` / `C` / `X` / `V` / `D` | Alles auswählen / kopieren / ausschneiden / einfügen / dahinter wiederholen |
 | `Q` / `Entf` / `Esc` | Quantisieren / löschen / Auswahl aufheben |
+
+Im Arrangement:
+
+| Taste | Wirkung |
+| --- | --- |
+| `B` / `V` / `C` | Zeichnen / Auswählen / Schneiden |
+| Pfeile | Auswahl verschieben, ohne Auswahl Playhead und Zeile |
+| Umschalt und Pfeile links, rechts | Auswahl kürzer oder länger |
+| `Enter` | Gewähltes Pattern am Playhead platzieren und weiterrücken |
+| `Pos1` / `Ende` | An den Anfang / ans Ende des Songs |
+| `,` / `.` | Vorigen / nächsten Clip auswählen |
+| `S` | Am Playhead schneiden |
+| `Strg A` / `C` / `X` / `V` / `D` | Alles auswählen / kopieren / ausschneiden / einfügen / dahinter wiederholen |
+| `Entf` / `Esc` | Löschen / Auswahl aufheben |
 
 ## Speichern
 

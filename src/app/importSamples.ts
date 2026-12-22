@@ -11,6 +11,7 @@ import { announce } from '../ui/hint'
 import { addSoundAsTrack, assignSound, openFile, projectFileIn } from './actions'
 import { midiFileIn, readMidi } from './midiFiles'
 import { addSamples, useSamples } from './samples'
+import { placeSounds } from './songActions'
 
 /** Files from the disk of the user on their way into the library. */
 
@@ -147,7 +148,12 @@ async function takeIn(found: readonly Found[]): Promise<SampleInfo[]> {
   return taken
 }
 
-export type Purpose = { kind: 'library' } | { kind: 'tracks' } | { kind: 'track'; id: string }
+export type Purpose =
+  | { kind: 'library' }
+  | { kind: 'tracks' }
+  | { kind: 'track'; id: string }
+  /** Clips in the arrangement from this row down. Null is below the last one. */
+  | { kind: 'clips'; rowId: string | null; tick: number }
 
 /** Brings files into the library and, if they were dropped there, onto tracks. */
 export async function importSamples(
@@ -169,6 +175,12 @@ export async function importSamples(
     if (purpose.kind === 'track') {
       const sound = findSound(first.id)
       if (sound) assignSound(purpose.id, sound)
+    } else if (purpose.kind === 'clips') {
+      await placeSounds(
+        taken.map((sample) => sample.id),
+        purpose.rowId,
+        purpose.tick,
+      )
     } else if (
       purpose.kind === 'tracks' &&
       useProject.getState().project &&

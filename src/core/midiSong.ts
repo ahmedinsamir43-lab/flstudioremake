@@ -1,6 +1,5 @@
-import { addTrack, createPattern, uniqueName } from './commands'
+import { addTrack, createPattern, patternColor, uniqueName } from './commands'
 import { laneSwing } from './grid'
-import { newId } from './id'
 import { DRUM_CHANNEL, type MidiPart, type MidiSong } from './midi'
 import { createNote, type NewNote } from './notes'
 import {
@@ -113,7 +112,8 @@ export function importLanes(
     }
     if (!Object.keys(filled).length) continue
     const title = uniqueName(name, [...taken, ...patterns.map((p) => p.name)])
-    patterns.push({ ...createPattern(title, length), id: newId(), lanes: filled })
+    const color = patternColor(taken.length + patterns.length)
+    patterns.push({ ...createPattern(title, length, color), lanes: filled })
   }
   return {
     project: patterns.length ? { ...next, patterns: [...next.patterns, ...patterns] } : project,

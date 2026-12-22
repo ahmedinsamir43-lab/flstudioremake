@@ -3,6 +3,7 @@ import { ACCENT_VELOCITY, DEFAULT_VELOCITY } from '../core/commands'
 import { useProject } from '../state/projectStore'
 import { selectNotes, useRoll } from '../state/rollStore'
 import { useSettings } from '../state/settingsStore'
+import { selectClips, setSong, useSong } from '../state/songStore'
 import { setView, useView } from '../state/viewStore'
 import {
   copyPattern,
@@ -42,14 +43,29 @@ import {
   takeBack,
 } from './rollActions'
 import { engine } from './services'
+import {
+  copySelectedClips,
+  cutSelectedClips,
+  deleteClips,
+  duplicateClips,
+  goToEdge,
+  nudgeClips,
+  pasteClips,
+  placeAtPlayhead,
+  selectAllClips,
+  selectNextClip,
+  splitAtPlayhead,
+  stretchClips,
+} from './songActions'
+import { setRecording, togglePlaying } from './transport'
 
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || target.matches('input:not([type=range]), textarea, select'))
 
-/** Enter belongs to a button that has focus, but not to the piano roll or to nothing. */
+/** Enter belongs to a button that has focus, but not to the stage of an editor or to nothing. */
 const isOnStage = (target: EventTarget | null) =>
-  target === document.body || (target instanceof HTMLElement && target.hasAttribute('data-roll'))
+  target === document.body || (target instanceof HTMLElement && target.hasAttribute('data-stage'))
 
 /** Buttons do nothing with arrow keys, so those still move notes after a click on one. */
 const leavesArrows = (target: EventTarget | null) =>
@@ -118,6 +134,67 @@ function rollKey(event: KeyboardEvent, command: boolean): boolean {
   return true
 }
 
+/** Keys of the arrangement. Returns whether the key meant something here. */
+function songKey(event: KeyboardEvent, command: boolean): boolean {
+  const key = event.key.toLowerCase()
+  if (command) {
+    const actions: Record<string, () => void> = {
+      a: selectAllClips,
+      c: copySelectedClips,
+      x: cutSelectedClips,
+      v: pasteClips,
+      d: duplicateClips,
+    }
+    const action = actions[key]
+    action?.()
+    return action !== undefined
+  }
+  if (event.altKey) return false
+  if (key === 'delete' || key === 'backspace') {
+    deleteClips()
+    return true
+  }
+  if (key === 'escape') {
+    if (!useSong.getState().selection.size) return false
+    selectClips([])
+    return true
+  }
+  if (leavesArrows(event.target)) {
+    switch (event.key) {
+      case 'ArrowUp':
+      case 'ArrowDown':
+        nudgeClips(0, event.key === 'ArrowDown' ? 1 : -1)
+        return true
+      case 'ArrowLeft':
+      case 'ArrowRight': {
+        const by = event.key === 'ArrowRight' ? 1 : -1
+        if (event.shiftKey) stretchClips(by)
+        else nudgeClips(by, 0)
+        return true
+      }
+      case 'Home':
+      case 'End':
+        goToEdge(event.key === 'Home' ? 'start' : 'end')
+        return true
+      case ',':
+      case '.':
+        selectNextClip(event.key === '.' ? 1 : -1)
+        return true
+    }
+  }
+  if (key === 'enter' && isOnStage(event.target)) {
+    placeAtPlayhead()
+    return true
+  }
+  if (event.repeat) return false
+  if (key === 's') splitAtPlayhead()
+  else if (key === 'b') setSong({ tool: 'draw' })
+  else if (key === 'v') setSong({ tool: 'select' })
+  else if (key === 'c') setSong({ tool: 'cut' })
+  else return false
+  return true
+}
+
 export function useShortcuts(): void {
   useEffect(() => {
     /** What to do when a key that plays something goes up. */
@@ -177,6 +254,10 @@ export function useShortcuts(): void {
         event.preventDefault()
         return
       }
+      if (view === 'song' && project && songKey(event, command)) {
+        event.preventDefault()
+        return
+      }
 
       if (command && key === 'd') {
         event.preventDefault()
@@ -199,7 +280,7 @@ export function useShortcuts(): void {
       if (event.code === 'Space') {
         // Also when a button has focus: in a DAW the space bar means play.
         event.preventDefault()
-        if (!event.repeat) engine.toggle()
+        if (!event.repeat) togglePlaying()
         return
       }
       if (event.repeat || !project) return
@@ -212,7 +293,7 @@ export function useShortcuts(): void {
       }
       const { recording, loop, metronome } = engine.getState()
       if (key === 'q' && trackId) quantizeTrack(trackId)
-      if (key === 'r') void engine.setRecording(!recording)
+      if (key === 'r') setRecording(!recording)
       if (key === 'l') engine.setLoop(!loop)
       if (key === 'm') engine.setMetronome(!metronome)
     }

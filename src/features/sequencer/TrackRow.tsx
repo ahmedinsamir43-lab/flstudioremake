@@ -14,11 +14,12 @@ import { exportTrack } from '../../app/midiFiles'
 import { strikeTrack } from '../../app/playing'
 import { DEFAULT_VELOCITY, renameTrack, updateChannel, updateTrack } from '../../core/commands'
 import { isMelody, notesByCell, type LaneGrid } from '../../core/grid'
-import { CHANCE_MAX, TRACK_COLORS, type Note, type Track, type TrackColor } from '../../core/schema'
+import { CHANCE_MAX, type Note, type Track } from '../../core/schema'
 import { findSound } from '../../library/catalog'
 import { edit, selectTrack } from '../../state/projectStore'
 import { setView } from '../../state/viewStore'
 import { IconButton } from '../../ui/Button'
+import { ColorChoice } from '../../ui/ColorChoice'
 import { cx } from '../../ui/cx'
 import { EditableText } from '../../ui/EditableText'
 import { trackStyle } from '../../ui/force'
@@ -214,6 +215,7 @@ export const TrackRow = memo(function TrackRow(props: Props) {
             ]}
             footer={
               <ColorChoice
+                label="Track colour"
                 value={track.color}
                 onChange={(color) => edit('track colour', (p) => updateTrack(p, track.id, { color }))}
               />
@@ -287,23 +289,3 @@ export const TrackRow = memo(function TrackRow(props: Props) {
     </div>
   )
 })
-
-function ColorChoice({ value, onChange }: { value: TrackColor; onChange: (color: TrackColor) => void }) {
-  return (
-    <div role="group" aria-label="Track colour" className="grid grid-cols-10 gap-1 px-2.5 py-2">
-      {TRACK_COLORS.map((color) => (
-        <button
-          key={color}
-          type="button"
-          aria-label={color}
-          aria-pressed={color === value}
-          onClick={() => onChange(color)}
-          style={trackStyle(color)}
-          className="flex size-4 items-center justify-center rounded-xs bg-track"
-        >
-          {color === value && <span className="size-1.5 rounded-full bg-on-track" />}
-        </button>
-      ))}
-    </div>
-  )
-}

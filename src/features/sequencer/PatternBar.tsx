@@ -1,14 +1,17 @@
 import { Copy, Ellipsis, Plus } from 'lucide-react'
 import { copyPattern, deletePattern, emptyPattern, newPattern } from '../../app/actions'
-import { renamePattern, setPatternBars } from '../../core/commands'
+import { colorPattern, renamePattern, setPatternBars } from '../../core/commands'
 import type { Pattern, Project } from '../../core/schema'
 import { stepsPerBar } from '../../core/timing'
 import { edit, selectPattern } from '../../state/projectStore'
 import { IconButton } from '../../ui/Button'
+import { ColorChoice } from '../../ui/ColorChoice'
 import { Segmented } from '../../ui/controls'
 import { cx } from '../../ui/cx'
 import { EditableText } from '../../ui/EditableText'
+import { trackStyle } from '../../ui/force'
 import { Menu } from '../../ui/Menu'
+import { startPatternDrag } from '../arrangement/dragPattern'
 import { PatternPrint } from './PatternPrint'
 
 interface Props {
@@ -16,12 +19,14 @@ interface Props {
   pattern: Pattern
   /** What the length is counted in. */
   unit?: 'steps' | 'bars'
+  /** The patterns can be dragged into the arrangement. */
+  draggable?: boolean
 }
 
 /** The usual lengths, plus whatever an imported pattern brought along. */
 const lengthsWith = (bars: number) => [...new Set([1, 2, 4, 8, bars])].sort((a, b) => a - b)
 
-export function PatternBar({ project, pattern, unit = 'steps' }: Props) {
+export function PatternBar({ project, pattern, unit = 'steps', draggable }: Props) {
   const barSteps = stepsPerBar(project.timeSignature)
   return (
     <div className="flex h-11 shrink-0 items-center gap-1 border-b border-line bg-ground pr-2 pl-2">
@@ -38,7 +43,13 @@ export function PatternBar({ project, pattern, unit = 'steps' }: Props) {
               role="tab"
               tabIndex={0}
               aria-selected={active}
-              data-hint={`${item.name}. Double-click the name to rename`}
+              draggable={draggable}
+              onDragStart={(event) => startPatternDrag(event, item.id, item.name)}
+              data-hint={
+                draggable
+                  ? `${item.name}. Drag it onto a row, or choose it and click where it should play`
+                  : `${item.name}. Double-click the name to rename`
+              }
               onClick={() => selectPattern(item.id)}
               onKeyDown={(event) => event.key === 'Enter' && selectPattern(item.id)}
               className={cx(
@@ -47,12 +58,15 @@ export function PatternBar({ project, pattern, unit = 'steps' }: Props) {
                 active ? 'bg-raised text-ink' : 'text-ink-2 hover:bg-raised/60 hover:text-ink',
               )}
             >
-              <PatternPrint
-                tracks={project.tracks}
-                timeSignature={project.timeSignature}
-                pattern={item}
-                className="h-6 w-11 shrink-0 rounded-xs bg-well"
-              />
+              <span className="flex shrink-0 overflow-hidden rounded-xs" style={trackStyle(item.color)}>
+                <span className="w-1 bg-track" />
+                <PatternPrint
+                  tracks={project.tracks}
+                  timeSignature={project.timeSignature}
+                  pattern={item}
+                  className="h-6 w-10 bg-well"
+                />
+              </span>
               <EditableText
                 value={item.name}
                 label="Pattern name"
@@ -87,6 +101,13 @@ export function PatternBar({ project, pattern, unit = 'steps' }: Props) {
             onSelect: deletePattern,
           },
         ]}
+        footer={
+          <ColorChoice
+            label="Pattern colour"
+            value={pattern.color}
+            onChange={(color) => edit('pattern colour', (p) => colorPattern(p, pattern.id, color))}
+          />
+        }
         trigger={(props) => (
           <IconButton label="More for this pattern" {...props}>
             <Ellipsis size={16} strokeWidth={1.75} />

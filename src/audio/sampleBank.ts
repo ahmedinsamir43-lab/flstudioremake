@@ -4,10 +4,12 @@ import { decodeAudio } from './decode'
 import { renderZone } from './renderer'
 
 /** The sounds a project needs as samples. Synthesizers need none. */
-export const samplesOf = (project: Project): string[] =>
-  project.tracks.flatMap(({ instrument }) =>
+export const samplesOf = (project: Project): string[] => [
+  ...project.tracks.flatMap(({ instrument }) =>
     instrument.type === 'sampler' ? [instrument.soundId] : [],
-  )
+  ),
+  ...project.arrangement.clips.flatMap((clip) => (clip.type === 'audio' ? [clip.soundId] : [])),
+]
 
 /** Fetches the file of a sound that is not made from code. */
 export type SampleReader = (soundId: string) => Promise<ArrayBuffer>

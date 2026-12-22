@@ -1,9 +1,11 @@
+import { createInstrument, findPattern } from '../core/commands'
 import { dbToGain } from '../core/gain'
-import { createInstrument } from '../core/commands'
-import type { Instrument, Note, Pattern, Project, Track } from '../core/schema'
+import type { AudioClip, Instrument, Note, Pattern, PatternClip, Project, Track } from '../core/schema'
 import { isAudible } from '../core/sequence'
+import { audibleRows, findClip } from '../core/song'
 import { findSound } from '../library/catalog'
 import { playBass } from './instruments/bass808'
+import { playClip, type ClipVoice } from './instruments/clip'
 import { playSample } from './instruments/sampler'
 import { playSynth, prepareSynth } from './instruments/synth'
 import type { Touch, Voice } from './instruments/voice'
@@ -24,6 +26,8 @@ interface Playing {
   trackId: string
   /** Set for notes of the pattern, so an edit can find them. */
   note: Pick<Note, 'id' | 'pitch'> | null
+  /** The clip the note belongs to while the song plays. */
+  clip?: PatternClip
   /** Voices with the same key cut each other. */
   chokeKey: string | null
 }
@@ -38,6 +42,18 @@ interface Channel {
 
 const AUDITION = 'audition'
 
+/** An audio clip that should be heard from `at` on. */
+export interface ClipCue {
+  clip: AudioClip
+  at: number
+  /** Seconds of the clip that are over by then. */
+  into: number
+}
+
+/** Whether a clip still says the same about where its notes are. Its end may have moved. */
+const isSamePlace = (a: PatternClip, b: PatternClip) =>
+  a.start === b.start && a.offset === b.offset && a.patternId === b.patternId && a.rowId === b.rowId
+
 /**
  * The signal path. Works on any BaseAudioContext, so what the speakers get and
  * what an export writes come from the same nodes in the same order:
@@ -50,6 +66,8 @@ export class PlaybackGraph {
   private readonly master: GainNode
   private readonly channels = new Map<string, Channel>()
   private readonly playing = new Set<Playing>()
+  /** Audio clips by everything that says what they play when. */
+  private readonly clips = new Map<string, ClipVoice>()
 
   private constructor(
     private readonly ctx: BaseAudioContext,
@@ -111,14 +129,67 @@ export class PlaybackGraph {
     }
   }
 
-  /** Lets go of long notes that were moved to another pitch or deleted while they sound. */
-  follow(pattern: Pattern): void {
+  /** Lets go of long notes that were moved, muted or deleted while they sound. */
+  follow(project: Project, open: Pattern | undefined): void {
     const now = this.ctx.currentTime
-    for (const { note, trackId, voice } of this.playing) {
-      if (!note || voice.startsAt > now) continue
-      const current = pattern.lanes[trackId]?.find((n) => n.id === note.id)
-      if (current?.pitch !== note.pitch) voice.release(now)
+    let rows: ReadonlySet<string> | null = null
+    const plays = (clip: PatternClip) => {
+      rows ??= audibleRows(project.arrangement)
+      const current = findClip(project, clip.id)
+      return current?.type === 'pattern' && isSamePlace(current, clip) && rows.has(clip.rowId)
     }
+    for (const { note, trackId, voice, clip } of this.playing) {
+      if (!note || voice.startsAt > now) continue
+      const pattern = clip ? findPattern(project, clip.patternId) : open
+      const current = pattern?.lanes[trackId]?.find((n) => n.id === note.id)
+      if (current?.pitch !== note.pitch || (clip && !plays(clip))) voice.release(now)
+    }
+  }
+
+  /**
+   * Brings the audio clips in line with what should be heard from `time` on.
+   * Those that are new start, also in the middle, and those that are missing
+   * stop. So it does not matter whether a clip was reached, moved or unmuted.
+   */
+  playClips(wanted: readonly ClipCue[], time: number, bpm: number): void {
+    const due = new Set<string>()
+    for (const { clip, at, into } of wanted) {
+      const { id, start, soundId, offset, seconds, fadeIn, fadeOut } = clip
+      const key = [id, start, soundId, offset, seconds, fadeIn, fadeOut, bpm].join()
+      due.add(key)
+      const known = this.clips.get(key)
+      if (known) {
+        known.setGain(clip.gainDb)
+        continue
+      }
+      // Still loading. The next window asks again and starts where the song is by then.
+      const buffer = this.bank.peek(soundId, findSound(soundId)?.rootPitch ?? 0)?.buffer
+      if (!buffer || offset + into >= buffer.duration) continue
+      const now = this.ctx.currentTime
+      const late = Math.max(0, now - at)
+      const ended = () => {
+        voice.output.disconnect()
+        if (this.clips.get(key) === voice) this.clips.delete(key)
+      }
+      const voice = playClip(this.ctx, buffer, clip, at + late, into + late, ended)
+      voice.output.connect(this.master)
+      this.clips.set(key, voice)
+    }
+    this.cutClips(time, due)
+  }
+
+  private cutClips(time: number, except?: ReadonlySet<string>): void {
+    for (const [key, voice] of this.clips) {
+      if (except?.has(key)) continue
+      voice.cut(time)
+      this.clips.delete(key)
+    }
+  }
+
+  /** The song goes on somewhere else: nothing from before may hang over. */
+  leave(time: number): void {
+    this.cutClips(time)
+    for (const { voice, note } of this.playing) if (note) voice.release(time)
   }
 
   /** Whether a track can sound right away. Samples have to be loaded first. */
@@ -136,6 +207,7 @@ export class PlaybackGraph {
     note: Pick<Note, 'pitch' | 'velocity'> & { id?: string },
     time: number,
     seconds: number | null,
+    clip?: PatternClip,
   ): Voice | null {
     const channel = this.channels.get(track.id)
     if (!channel) return null
@@ -153,6 +225,7 @@ export class PlaybackGraph {
     const voice = this.start(instrument, { pitch, velocity, at, seconds }, channel.input, {
       trackId: track.id,
       note: id === undefined ? null : { id, pitch },
+      clip,
       chokeKey,
     }, from)
     if (voice) channel.last = { pitch, until: seconds === null ? Infinity : at + seconds }
@@ -230,6 +303,7 @@ export class PlaybackGraph {
   silence(): void {
     const now = this.ctx.currentTime
     for (const { voice } of this.playing) voice.cut(now)
+    this.cutClips(now)
     for (const channel of this.channels.values()) channel.last = null
   }
 

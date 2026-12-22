@@ -43,3 +43,9 @@ export async function drag(page: Page, from: Locator, dx: number, dy: number) {
   await page.mouse.move(x + dx, y + dy, { steps: 12 })
   await page.mouse.up()
 }
+
+/** Keys that go down at once. Waiting for each one would pull the chord apart when the machine is busy. */
+export async function chord(page: Page, ...keys: string[]) {
+  await Promise.all(keys.map((key) => page.keyboard.down(key)))
+  for (const key of keys) await page.keyboard.up(key)
+}

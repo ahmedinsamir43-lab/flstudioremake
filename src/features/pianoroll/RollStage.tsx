@@ -209,6 +209,12 @@ export function RollStage({ project, pattern, track }: Props) {
       const head = playhead.current
       if (!head) return
       const v = useViewport.getState()
+      // The song plays something else.
+      if (tick === null) {
+        head.style.opacity = '0'
+        wasInside = false
+        return
+      }
       const at = removeSwing(tick, swing)
       const x = xOf(v, at)
       const inside = x >= KEYS_WIDTH - 1 && x <= KEYS_WIDTH + v.width
@@ -262,6 +268,7 @@ export function RollStage({ project, pattern, track }: Props) {
           aria-label={`Piano roll of ${track.name}`}
           aria-describedby="roll-notes"
           aria-keyshortcuts="Enter ArrowUp ArrowDown ArrowLeft ArrowRight Delete"
+          data-stage
           data-roll
           data-scale={view.scale}
           data-row={view.row}

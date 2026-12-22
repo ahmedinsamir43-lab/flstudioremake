@@ -8,8 +8,8 @@ Jede Phase endet mit einer App, die startet, getestet ist und sich benutzen läs
 | 2 | Beatmaker: Rolls, feinere Raster, Spurverwaltung, Kits | **fertig** |
 | 3 | Piano Roll, Synthesizer, Akkordhilfe, MIDI | **fertig** |
 | 4 | Sound Library mit eigenen Samples, Sample-Editor, 808 | **fertig** |
-| 5 | Arrangement und Song-Modus | als Nächstes |
-| 6 | Mixer und Effekte | geplant |
+| 5 | Arrangement und Song-Modus | **fertig** |
+| 6 | Mixer, Effekte, Automation | als Nächstes |
 | 7 | Export: WAV, MP3, MIDI, Stems | geplant |
 | 8 | Assistent | geplant |
 
@@ -74,14 +74,20 @@ Ob ein Beat mit Rolls und Zufall nach dem Neuladen gleich klingt, prüft ein eig
 - [x] Sampler mit Hüllkurve, Gain und Glide
 - [x] 808-Instrument mit eigener Oberfläche: Punch, Klick, Verzerrung, Glide, Hüllkurve, fünf Klänge
 - [x] Lizenzfeld je Sample. Fremde Samples liefert BEATFORGE nicht mit
-- [ ] Time-Stretching, damit Loops dem Projekttempo folgen. Bis dahin helfen Tune und passendes Tempo
+- [ ] Time-Stretching, damit Loops und Audio-Clips dem Projekttempo folgen. Bis dahin helfen Tune und passendes Tempo
 
-## Phase 5: Arrangement
+## Phase 5: Arrangement (fertig)
 
-- [ ] Timeline mit Pattern- und Audio-Clips, verschieben, schneiden, loopen
-- [ ] Song-Modus im Transport
-- [ ] Abschnitte wie Intro, Verse, Hook als Marker
-- [ ] Automation für Lautstärke, Panorama und später Effekte
+- [x] Zeilen mit Pattern- und Audio-Clips: platzieren, verschieben, kopieren, verlängern, schneiden, einblenden
+- [x] Drag-and-drop für Patterns, Sounds aus der Bibliothek und Audiodateien
+- [x] Song-Modus im Transport, Loop-Bereich, Springen während der Wiedergabe
+- [x] Abschnitte wie Intro, Verse, Chorus als farbige Bereiche, samt Inhalt zu verdoppeln und herauszuschneiden
+- [x] Zeilen mit Name, Mute, Solo, farbige Gruppen zum Einklappen
+- [x] Zoom, Scrollen, Mitlaufen, alles auch mit der Tastatur
+- [x] Offline-Rendering ganzer Songs in Stücken, damit lange Songs den Speicher nicht füllen
+- [x] Beide Demos sind fertige Songs
+
+Automation ist nach Phase 6 gewandert. Als Clip im Arrangement soll sie jeden Regler fahren können, und die meisten davon entstehen erst mit den Effekten.
 
 ## Phase 6: Mixer
 
@@ -89,6 +95,8 @@ Ob ein Beat mit Rolls und Zufall nach dem Neuladen gleich klingt, prüft ein eig
 - [ ] Effekte: EQ, Kompressor, Reverb, Delay, Chorus, Distortion, Filter, Limiter
 - [ ] Sidechain für Kick und 808
 - [ ] Presets je Effekt
+- [ ] Audio-Clips laufen über einen eigenen Kanal je Zeile
+- [ ] Automation als Clips für Lautstärke, Panorama und Effektregler
 
 ## Phase 7: Export
 

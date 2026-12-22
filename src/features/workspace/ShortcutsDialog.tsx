@@ -47,6 +47,20 @@ const NOTES: readonly Shortcut[] = [
   [['B', 'V'], 'Draw, or select with a frame'],
 ]
 
+const SONG: readonly Shortcut[] = [
+  ['Enter', 'Place the chosen pattern at the playhead'],
+  [['←', '→'], 'Move the playhead, or the selected clips'],
+  [['↑', '↓'], 'Change the row, or move the clips there'],
+  [['Shift ←', 'Shift →'], 'Shorter or longer'],
+  [[',', '.'], 'Select the previous or next clip'],
+  [['Home', 'End'], 'Go to the start or the end of the song'],
+  ['S', 'Cut at the playhead'],
+  ['Delete', 'Delete the selected clips'],
+  [[`${COMMAND} C`, 'X', 'V'], 'Copy, cut and paste at the playhead'],
+  [`${COMMAND} D`, 'Repeat the selection behind itself'],
+  [['B', 'V', 'C'], 'Draw, select with a frame, or cut'],
+]
+
 /** Everything the keyboard can do, on one page. */
 export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   const labels = useKeyLabels()
@@ -71,6 +85,7 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
         <div className="flex flex-col gap-6">
           <Group title="Piano roll, notes" shortcuts={NOTES} />
           <Group title="Beat" shortcuts={BEAT} />
+          <Group title="Arrangement" shortcuts={SONG} />
         </div>
       </div>
     </Dialog>

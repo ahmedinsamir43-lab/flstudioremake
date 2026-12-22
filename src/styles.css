@@ -39,6 +39,7 @@
   --grid-line: #1a2127;
   --grid-beat: #12181c;
   --grid-bar: #6b7d8a;
+  --grid-bar-line: #465560;
 
   --track-rust: #dd6f58;
   --track-ember: #ee9350;
@@ -92,6 +93,7 @@
   --grid-line: #bdc6cc;
   --grid-beat: #a3afb7;
   --grid-bar: #5d6c77;
+  --grid-bar-line: #95a2ab;
 
   --track-rust: #ae422c;
   --track-ember: #b0560f;
@@ -318,4 +320,53 @@
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/*
+ * A clip of the arrangement: a plate in the metal of its pattern with a stamped
+ * edge on top. Its name stays in sight while it is scrolled through.
+ */
+@utility clip {
+  position: absolute;
+  overflow: clip;
+  border-radius: var(--radius-xs);
+  background: color-mix(in oklab, var(--track) 24%, var(--pad-alt));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--track) 45%, var(--well));
+  &[data-selected] {
+    background: color-mix(in oklab, var(--track) 44%, var(--pad-alt));
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+}
+@utility clip-name {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  background: var(--track);
+  color: var(--on-track);
+  font-size: 0.78125rem;
+  line-height: 1rem;
+  font-weight: 500;
+  white-space: nowrap;
+  & > span {
+    position: sticky;
+    left: calc(var(--head) + 5px);
+    padding-inline: 5px;
+  }
+  [data-selected] > & {
+    background: var(--ink);
+    color: var(--ground);
+  }
+}
+
+/*
+ * Bars and beats behind the clips. One picture per bar that the browser tiles,
+ * and the zoom only knows whole pixels per beat, so no line is ever blurred.
+ */
+@utility bars {
+  background-image:
+    linear-gradient(to right, var(--grid-bar-line) 1px, transparent 1px),
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px);
+  background-size:
+    calc(var(--bar-ticks) * var(--px)) 100%,
+    calc(var(--line-ticks) * var(--px)) 100%;
 }

@@ -53,5 +53,5 @@ export function openView(view: ViewId): void {
     const melody = findMelodyTrack(project)
     if (melody) selectTrack(melody.id)
   }
-  setView({ view })
+  setView(view === 'beat' || view === 'keys' ? { view, editor: view } : { view })
 }

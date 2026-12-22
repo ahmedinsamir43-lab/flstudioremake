@@ -2,6 +2,7 @@ import { Metronome, Pause, Play, Repeat } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { useTransport } from '../../app/hooks'
 import { engine } from '../../app/services'
+import { setMode, setRecording, startPlaying } from '../../app/transport'
 import { updateProject } from '../../core/commands'
 import {
   BPM_MAX,
@@ -51,28 +52,32 @@ const READOUT = 'font-stamp text-[1.375rem] leading-none font-medium'
 function Controls() {
   const status = useTransport((s) => s.status)
   const recording = useTransport((s) => s.recording)
+  const mode = useTransport((s) => s.mode)
   const playing = status === 'playing'
 
   return (
     <div className="flex items-center gap-1.5 max-sm:gap-0.5">
       <Segmented
         label="Playback mode"
-        value="pattern"
-        className="mr-1.5 max-xl:hidden"
-        onChange={() => {}}
+        value={mode}
+        className="mr-1.5 max-md:hidden wide:max-lg:hidden"
+        onChange={setMode}
         options={[
           { value: 'pattern', label: 'Pattern', hint: 'Plays the pattern you are editing' },
           {
             value: 'song',
             label: 'Song',
-            disabled: true,
-            hint: 'Song mode needs the arrangement, which is planned for phase 5',
+            hint: 'Plays the arrangement',
           },
         ]}
       />
       <IconButton
         label="Stop"
-        hint="Stop and go back to the start (Space)"
+        hint={
+          mode === 'song'
+            ? 'Stop and go back to where it started (Space). Once more goes to the start of the song'
+            : 'Stop and go back to the start (Space)'
+        }
         className="size-9!"
         onClick={() => engine.stop()}
       >
@@ -82,7 +87,7 @@ function Controls() {
         type="button"
         aria-label={playing ? 'Pause' : 'Play'}
         data-hint={playing ? 'Pause here' : 'Play (Space)'}
-        onClick={() => (playing ? engine.pause() : void engine.play())}
+        onClick={() => (playing ? engine.pause() : startPlaying())}
         className="flex h-10 w-12 items-center justify-center rounded-md bg-accent text-on-accent transition-colors hover:bg-accent-hover active:translate-y-px"
       >
         {playing ? (
@@ -96,7 +101,7 @@ function Controls() {
         hint="Record (R): what you play on keys, pads or MIDI is written into the pattern"
         aria-pressed={recording}
         className={cx('size-9!', recording ? 'bg-record! text-well!' : 'text-record!')}
-        onClick={() => void engine.setRecording(!recording)}
+        onClick={() => setRecording(!recording)}
       >
         <span className="size-3.5 rounded-full bg-current" />
       </IconButton>
@@ -107,11 +112,12 @@ function Controls() {
 function Aids() {
   const loop = useTransport((s) => s.loop)
   const metronome = useTransport((s) => s.metronome)
+  const what = useTransport((s) => s.mode) === 'song' ? 'the song or the chosen part of it' : 'the pattern'
   return (
     <div className="flex items-center gap-1 max-sm:gap-0">
       <IconButton
         label="Loop"
-        hint={loop ? 'Loop is on (L): the pattern repeats' : 'Loop is off (L): the pattern plays once'}
+        hint={loop ? `Loop is on (L): ${what} repeats` : `Loop is off (L): ${what} plays once`}
         pressed={loop}
         onClick={() => engine.setLoop(!loop)}
       >
@@ -146,9 +152,10 @@ function Position({ project }: { project: Project }) {
 
   useEffect(
     () =>
-      engine.onFrame(({ tick }) => {
-        const { bar, beat, step } = positionAt(removeSwing(tick, swing), timeSignature)
-        const seconds = ticksToSeconds(tick, bpm)
+      engine.onFrame(({ song, tick }) => {
+        const at = song ?? tick ?? 0
+        const { bar, beat, step } = positionAt(removeSwing(at, swing), timeSignature)
+        const seconds = ticksToSeconds(at, bpm)
         if (bars.current) bars.current.textContent = `${bar}.${beat}.${step}`
         if (time.current) time.current.textContent = `${seconds.toFixed(2)} s`
       }),

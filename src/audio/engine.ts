@@ -2,19 +2,24 @@ import { gainToDb } from '../core/gain'
 import { findPattern, findTrack } from '../core/commands'
 import type { Note, Pattern, Project, Track } from '../core/schema'
 import { collectClicks, collectHeld, collectNotes, type ScheduledNote } from '../core/sequence'
+import { patternPosition, songCycle, songTicks } from '../core/song'
 import { patternTicks, secondsPerTick } from '../core/timing'
 import { findSound } from '../library/catalog'
 import { click } from '../library/dsp/effects'
 import { Clock } from './clock'
 import { PlaybackGraph } from './graph'
 import type { Voice } from './instruments/voice'
+import { canJoin, performSong } from './perform'
 import { SampleBank, samplesOf, type SampleReader } from './sampleBank'
 
 export type TransportStatus = 'stopped' | 'playing' | 'paused'
+/** What plays: the open pattern over and over, or the arrangement. */
+export type PlayMode = 'pattern' | 'song'
 
 /** The one and only playback state. Components read it, the engine writes it. */
 export interface TransportState {
   status: TransportStatus
+  mode: PlayMode
   recording: boolean
   loop: boolean
   metronome: boolean
@@ -36,8 +41,13 @@ export interface Hit {
 
 export interface Frame {
   playing: boolean
-  /** Position within the pattern as it is heard, swing included. */
-  tick: number
+  /**
+   * Position within the open pattern as it is heard, swing included. Null while
+   * the song plays something else.
+   */
+  tick: number | null
+  /** Position within the song, or null while a pattern plays on its own. */
+  song: number | null
   hits: readonly Hit[]
 }
 
@@ -80,6 +90,15 @@ interface Rig {
   meters: [AnalyserNode, AnalyserNode]
 }
 
+/**
+ * From a tick of the clock on, the song is `shift` ticks behind it. The clock
+ * only ever runs forward, so this is how the song repeats and jumps.
+ */
+interface Jump {
+  at: number
+  shift: number
+}
+
 /** Without an output device some browsers wait here forever, without an error. */
 async function resume(ctx: AudioContext): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -105,6 +124,7 @@ export class AudioEngine {
 
   private state: TransportState = {
     status: 'stopped',
+    mode: 'pattern',
     recording: false,
     loop: true,
     metronome: false,
@@ -116,6 +136,11 @@ export class AudioEngine {
   /** Everything before this tick has been handed to the audio thread. */
   private scheduledUntil = 0
   private pausedAt = 0
+  /** Where the song starts, and where Stop goes back to. */
+  private cue = 0
+  private jumps: Jump[] = [{ at: 0, shift: 0 }]
+  /** Where the song should go with the next window. */
+  private seekTo: number | null = null
   /** Playback starts in the middle, so notes that are held there join in. */
   private joins = false
   /** Counts stops, so that a start still waiting for its sounds can be called off. */
@@ -222,6 +247,8 @@ export class AudioEngine {
     const isOtherProject = project?.id !== this.project?.id
     if (isOtherProject) {
       this.stop()
+      this.cue = 0
+      this.pausedAt = 0
       this.missing.clear()
     }
     this.project = project
@@ -232,7 +259,7 @@ export class AudioEngine {
   private apply(rig: Rig, project: Project): void {
     rig.graph.sync(project)
     rig.clock.bpm = project.bpm
-    if (this.pattern) rig.graph.follow(this.pattern)
+    rig.graph.follow(project, this.pattern)
     void rig.bank.loadAll(samplesOf(project))
   }
 
@@ -256,7 +283,10 @@ export class AudioEngine {
     await this.rig.bank.loadAll(samplesOf(project))
     // Loading takes a moment the first time. Stop or another start may have come first.
     if (this.stops !== stops || this.getState().status === 'playing') return
-    const from = this.state.status === 'paused' ? this.pausedAt : 0
+    const isSong = this.state.mode === 'song'
+    const from = this.state.status === 'paused' ? this.pausedAt : isSong ? this.cue : 0
+    this.jumps = [{ at: from, shift: 0 }]
+    this.seekTo = null
     this.scheduledUntil = from
     this.lastPassFrom = from
     this.joins = from > 0
@@ -268,21 +298,26 @@ export class AudioEngine {
   pause(): void {
     if (!this.rig || this.state.status !== 'playing') return
     this.clearEnd()
-    this.pausedAt = this.rig.clock.tickAt(this.rig.ctx.currentTime) % (this.loopTicks || 1)
+    this.pausedAt = this.positionAt(this.rig.clock.tickAt(this.rig.ctx.currentTime))
     this.rig.clock.stop()
     this.rig.graph.silence()
     this.upcomingHits = []
     this.setState({ status: 'paused', recording: false })
   }
 
-  /** Back to the start. Pressing it again also cuts tails that still ring. */
+  /**
+   * Back to where it started. Pressing it again cuts tails that still ring, and
+   * goes to the very beginning of the song.
+   */
   stop(): void {
     this.stops++
     this.clearEnd()
-    this.pausedAt = 0
+    if (this.state.status === 'stopped') this.cue = 0
+    this.pausedAt = this.state.mode === 'song' ? this.cue : 0
     this.scheduledUntil = 0
     this.upcomingHits = []
     this.skipped.clear()
+    this.keepAwake(0)
     if (!this.rig) return
     this.rig.clock.stop()
     this.rig.graph.silence()
@@ -293,6 +328,35 @@ export class AudioEngine {
   toggle(): void {
     if (this.state.status === 'playing') this.stop()
     else void this.play()
+  }
+
+  /** Goes on playing if something plays, from the start of the other one. */
+  setMode(mode: PlayMode): void {
+    if (mode === this.state.mode) return
+    const wasPlaying = this.state.status === 'playing'
+    if (this.state.status !== 'stopped') this.stop()
+    this.pausedAt = mode === 'song' ? this.cue : 0
+    this.setState({ mode })
+    this.keepAwake(0)
+    if (wasPlaying) void this.play()
+  }
+
+  /** Puts the song somewhere else, also while it plays. */
+  seek(tick: number): void {
+    const position = Math.max(0, Math.round(tick))
+    this.cue = position
+    if (this.state.mode !== 'song') return
+    if (this.state.status === 'playing') this.seekTo = position
+    else this.pausedAt = position
+    this.keepAwake(0)
+  }
+
+  /** Where the song is, or where it would start. */
+  get songPosition(): number {
+    const { rig } = this
+    if (this.state.mode === 'pattern') return this.cue
+    if (!rig || this.state.status !== 'playing') return this.pausedAt
+    return this.positionAt(rig.clock.tickAt(rig.ctx.currentTime - this.outputLatency))
   }
 
   setLoop(loop: boolean): void {
@@ -311,7 +375,9 @@ export class AudioEngine {
   }
 
   async setRecording(recording: boolean): Promise<void> {
-    if (recording && this.state.status !== 'playing') await this.play()
+    // What is played is written into the open pattern, so that is what has to run.
+    if (recording) this.setMode('pattern')
+    if (recording && this.getState().status !== 'playing') await this.play()
     this.setState({ recording: recording && this.getState().status === 'playing' })
   }
 
@@ -320,8 +386,20 @@ export class AudioEngine {
   private scheduleWindow = (time: number, from: number, to: number): void => {
     const { rig, project, pattern } = this
     if (!rig || !project || !pattern) return
-    const tickSeconds = secondsPerTick(rig.clock.bpm)
+    if (this.state.mode === 'song') this.scheduleSong(rig, project, time, from, to)
+    else this.schedulePattern(rig, project, pattern, time, from, to)
+    this.scheduledUntil = to
+  }
 
+  private schedulePattern(
+    rig: Rig,
+    project: Project,
+    pattern: Pattern,
+    time: number,
+    from: number,
+    to: number,
+  ): void {
+    const tickSeconds = secondsPerTick(rig.clock.bpm)
     if (!this.state.loop) {
       const end = (Math.floor(this.lastPassFrom / this.loopTicks) + 1) * this.loopTicks
       if (from >= end) {
@@ -329,51 +407,92 @@ export class AudioEngine {
         return
       }
     }
-    const play = ({ track, note, offset, length, part }: ScheduledNote) => {
-      const at = time + offset * tickSeconds
-      const seconds = length * tickSeconds
-      if (!rig.graph.play(track, note, at, seconds)) return
-      this.upcomingHits.push({
-        time: at,
-        trackId: track.id,
-        noteId: note.id,
-        pitch: note.pitch,
-        velocity: note.velocity,
-        part,
-        seconds,
-      })
+    const play = (scheduled: ScheduledNote) => {
+      const at = time + scheduled.offset * tickSeconds
+      const seconds = scheduled.length * tickSeconds
+      if (rig.graph.play(scheduled.track, scheduled.note, at, seconds)) this.expect(scheduled, at, seconds)
     }
     if (this.joins) {
       this.joins = false
       for (const held of collectHeld(project, pattern, from % this.loopTicks)) {
-        // A drum that was hit before the start is over, a chord is not.
-        const { instrument } = held.track
-        if (instrument.type === 'synth' || instrument.gate) play(held)
+        if (canJoin(held.track)) play(held)
       }
     }
     for (const scheduled of collectNotes(project, pattern, from, to)) {
       if (scheduled.part === 0 && this.takeSkip(scheduled.note.id, from + scheduled.offset)) continue
       play(scheduled)
     }
-    if (this.state.metronome) {
-      for (const { offset, accent } of collectClicks(project, from, to)) {
-        const buffer = accent ? rig.clicks.accent : rig.clicks.normal
-        const source = new AudioBufferSourceNode(rig.ctx, { buffer })
-        source.connect(rig.clicks.output)
-        source.start(time + offset * tickSeconds)
-      }
-    }
-    this.scheduledUntil = to
+    this.scheduleClicks(rig, project, time, from, to)
   }
 
-  /** End of the pattern with loop off: stop the clock but let the tails ring. */
+  /** A window of the clock may lie across the end of the loop, then it has several pieces. */
+  private scheduleSong(rig: Rig, project: Project, time: number, from: number, to: number): void {
+    const tickSeconds = secondsPerTick(rig.clock.bpm)
+    const cycle = this.state.loop ? songCycle(project) : null
+    const end = songTicks(project)
+    const jump = (at: number, position: number) => {
+      rig.graph.leave(time + (at - from) * tickSeconds)
+      this.jumps.push({ at, shift: at - position })
+      this.joins = true
+    }
+    if (this.seekTo !== null) {
+      jump(from, this.seekTo)
+      this.seekTo = null
+    }
+    for (let at = from; at < to; ) {
+      const position = at - this.jumps.at(-1)!.shift
+      const now = time + (at - from) * tickSeconds
+      // Behind the loop the song plays on to its end, and comes back from there.
+      const stop = cycle && position < cycle.end ? cycle.end : Math.max(end, position)
+      const next = Math.min(position + to - at, stop)
+      if (next > position) {
+        const stretch = { time: now, from: position, to: next, joins: this.joins }
+        this.joins = false
+        performSong(rig.graph, project, stretch, this.expect)
+        this.scheduleClicks(rig, project, now, position, next)
+        at += next - position
+      }
+      if (next < stop) continue
+      if (!cycle) {
+        this.finishAt(time + (at - from) * tickSeconds)
+        return
+      }
+      jump(at, cycle.start)
+    }
+  }
+
+  /** Remembers a note until it is heard, so that the screen can show it. */
+  private readonly expect = ({ track, note, part }: ScheduledNote, time: number, seconds: number) => {
+    const { pitch, velocity } = note
+    this.upcomingHits.push({ time, trackId: track.id, noteId: note.id, pitch, velocity, part, seconds })
+  }
+
+  private scheduleClicks(rig: Rig, project: Project, time: number, from: number, to: number): void {
+    if (!this.state.metronome) return
+    for (const { offset, accent } of collectClicks(project, from, to)) {
+      const source = new AudioBufferSourceNode(rig.ctx, {
+        buffer: accent ? rig.clicks.accent : rig.clicks.normal,
+      })
+      source.connect(rig.clicks.output)
+      source.start(time + offset * secondsPerTick(rig.clock.bpm))
+    }
+  }
+
+  /** The position that belongs to a tick of the clock. */
+  private positionAt(tick: number): number {
+    if (this.state.mode === 'pattern') return tick % (this.loopTicks || 1)
+    const { shift } = this.jumps.findLast((jump) => jump.at <= tick) ?? this.jumps[0]!
+    return Math.max(0, tick - shift)
+  }
+
+  /** The end with loop off: stop the clock but let the tails ring. */
   private finishAt(time: number): void {
     if (!this.rig || this.endTimer !== null) return
     const wait = Math.max(0, time - this.rig.ctx.currentTime) * 1000
     this.endTimer = setTimeout(() => {
       this.endTimer = null
       this.rig?.clock.stop()
-      this.pausedAt = 0
+      this.pausedAt = this.state.mode === 'song' ? this.cue : 0
       this.scheduledUntil = 0
       this.setState({ status: 'stopped', recording: false })
       this.keepAwake(3)
@@ -451,10 +570,13 @@ export class AudioEngine {
     })
   }
 
-  /** Where the player hears the song right now. They react to the speakers, not to the clock. */
+  /**
+   * Where the player hears the pattern right now. They react to the speakers,
+   * not to the clock. Null in the song, which nothing is recorded into.
+   */
   private heardPosition(): Strike | null {
     const { rig } = this
-    if (!rig || this.state.status !== 'playing') return null
+    if (!rig || this.state.status !== 'playing' || this.state.mode === 'song') return null
     const absolute = rig.clock.tickAt(rig.ctx.currentTime - this.outputLatency)
     return { tick: absolute % this.loopTicks, absolute }
   }
@@ -522,6 +644,8 @@ export class AudioEngine {
    */
   onFrame(listener: (frame: Frame) => void): () => void {
     this.frameListeners.add(listener)
+    // Also when nothing moves, it wants to know once where things are.
+    this.runFrames()
     return () => this.frameListeners.delete(listener)
   }
 
@@ -561,16 +685,26 @@ export class AudioEngine {
 
   private frame = (now: number): void => {
     this.frameRequest = 0
-    const { rig } = this
-    if (!rig) return
+    const { rig, project, pattern } = this
     const playing = this.state.status === 'playing'
-    const heardTime = rig.ctx.currentTime - this.outputLatency
+    const heardTime = rig ? rig.ctx.currentTime - this.outputLatency : 0
     const hits = this.upcomingHits.filter((hit) => hit.time <= heardTime)
     if (hits.length) this.upcomingHits = this.upcomingHits.filter((hit) => hit.time > heardTime)
 
-    const loop = this.loopTicks || 1
-    const tick = playing ? rig.clock.tickAt(heardTime) % loop : this.pausedAt
-    const frame: Frame = { playing, tick, hits }
+    let position = this.pausedAt
+    if (playing && rig) {
+      const heard = rig.clock.tickAt(heardTime)
+      position = this.positionAt(heard)
+      // Old jumps are over once a later one has been heard.
+      while (this.jumps.length > 1 && this.jumps[1]!.at <= heard) this.jumps.shift()
+    }
+    const isSong = this.state.mode === 'song'
+    const frame: Frame = {
+      playing,
+      song: isSong ? position : null,
+      tick: !isSong ? position : project && pattern ? patternPosition(project, pattern.id, position) : null,
+      hits,
+    }
     for (const listener of this.frameListeners) listener(frame)
     if (playing || this.upcomingHits.length || now < this.awakeUntil) this.runFrames()
   }

@@ -7,6 +7,8 @@ export type Snap = 'bar' | '1/2' | '1/4' | '1/8' | '1/16' | '1/32' | '1/8T' | '1
 /** What the screen shows. Lasts as long as the page and is not part of a project. */
 interface ViewState {
   view: ViewId
+  /** The pattern editor that was open last. Clips of the arrangement open in it. */
+  editor: 'beat' | 'keys'
   tool: Tool
   snap: Snap
   /** Stay in the key of the song while drawing and moving. */
@@ -28,6 +30,7 @@ const hasRoomForDock = typeof window === 'undefined' || window.innerWidth >= 768
 
 export const useView = create<ViewState>()(() => ({
   view: 'beat',
+  editor: 'beat',
   tool: 'draw',
   snap: '1/16',
   inKey: true,

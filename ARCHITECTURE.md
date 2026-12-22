@@ -36,7 +36,15 @@ Project   schemaVersion, name, bpm, timeSignature, key, swing, master
 │                                    envelope, lfo, mono, glide }
 │               channel    { gainDb, pan, mute, solo }
 │               chokeGroup
-└── patterns[]  bars, lanes { trackId → Note[] }, divisions { trackId → Raster }
+├── patterns[]  color, bars, lanes { trackId → Note[] }, divisions { trackId → Raster }
+└── arrangement
+    ├── rows[]      name, groupId, mute, solo
+    ├── groups[]    name, color, folded, mute, solo
+    ├── clips[]     pattern { rowId, start, length, offset, patternId }
+    │             | audio   { rowId, start, soundId, whole, offset, seconds,
+    │                         gainDb, fadeIn, fadeOut }
+    ├── sections[]  name, color, start, length
+    └── loop        { start, end } oder null für den ganzen Song
 
 Note      start, duration, pitch (MIDI), velocity (1 bis 127),
           repeat (Schläge im Roll), chance (Prozent)
@@ -76,6 +84,18 @@ Positionen sind ganze Zahlen mit 480 Ticks pro Viertel. Swing steht im Projekt u
 
 Beim Ausprobieren rechnet jede Wahl vom Stück vor der ersten aus (`tryOut` in `projectStore.ts`). Sonst würde es mit jeder Tonart weiter nach oben oder unten rutschen, und eine Pentatonik dazwischen würde Noten verschlucken. Das Ganze ist ein Schritt im Verlauf.
 
+### Arrangement
+
+Befehle in `src/core/arrangement.ts`, Wiedergabe in `src/core/song.ts`.
+
+- **Clips verweisen auf Patterns,** sie kopieren nichts. Eine Änderung am Pattern gilt in allen seinen Clips. „Own pattern“ trennt einen davon ab.
+- **Zeilen sind frei.** Jede nimmt Patterns und Aufnahmen auf, sie gehört zu keiner Spur. Auf einer Zeile überlappt sich nichts: Was dorthin gelegt wird, schneidet Platz frei (`putClips`). Dadurch ist immer zu sehen, was klingt.
+- **Ein Pattern-Clip rechnet in Ticks, ein Audio-Clip in Sekunden.** Pattern-Clips wiederholen sich, wenn sie länger sind als ihr Pattern. Eine Aufnahme ist nur so lang, wie sie ist, und ändert mit dem Tempo weder Klang noch Länge, sondern nur ihren Platz im Raster. Ohne Time-Stretching wäre alles andere eine falsche Zusage.
+- **Noten enden mit ihrem Clip.** `collectSong` löst die Clips eines Zeitfensters in dieselben Noten auf, die auch `collectNotes` liefert. Uhr und Graph kennen den Unterschied nicht.
+- **Aufnahmen werden abgeglichen statt ausgelöst.** Die Engine vergleicht laufend, welche Clips klingen sollten und welche klingen. Deshalb setzt eine Aufnahme auch nach einem Sprung, nach Mute oder nach einem Schnitt an der richtigen Stelle ein (`src/audio/perform.ts`).
+- **Gruppen** legen nur fest, was zusammen eingeklappt, stumm oder solo ist. Mit Gruppenkanälen im Mixer haben sie nichts zu tun.
+- **Gezeichnet wird mit DOM,** anders als in der Piano Roll, denn ein Song hat Dutzende Clips, nicht Hunderte Noten. Die Breite eines Ticks steht in einer CSS-Variablen. Zoomen ändert nur sie, React rendert dabei keinen Clip neu.
+
 ### MIDI-Dateien
 
 Lesen und Schreiben ist eigener Code (`src/core/midi.ts`), etwa 250 Zeilen ohne Abhängigkeit. Der Export schreibt, was man hört: Rolls ausgeschrieben, Swing eingerechnet. Zufall gehört nicht in eine Notendatei, dort stehen alle Noten. Schlagzeug geht auf Kanal 10 mit den üblichen General-MIDI-Tasten, und `src/library/generalMidi.ts` ordnet diese Tasten beim Import wieder Sounds zu. Dieselbe Datei übersetzt die 128 General-MIDI-Instrumente in beide Richtungen: Eine Geigenstimme kommt als Geige herein und geht als Geige hinaus.
@@ -87,12 +107,15 @@ Ein Import legt immer neue Patterns an, nie überschreibt er etwas. Was länger 
 ```
 Uhr (Tone.Transport) ── Fenster von je einer 32tel, rund 100 ms im Voraus
    └─ collectNotes(project, pattern, from, to)      reine Funktion, core/sequence.ts
+      collectSong(project, from, to)                dasselbe für den Song, core/song.ts
         └─ PlaybackGraph.play(track, note, zeit)    native Web-Audio-Knoten
              Instrument → Kanal (Gain, Pan) → Master → Limiter → Ausgang
 ```
 
 - **Kein Takt aus React.** Die Uhr läuft aus einem Worker und plant Noten samplegenau auf der Zeit des AudioContext. Kurze Blockaden der Oberfläche sind nicht zu hören. Der Test „notes are scheduled ahead and evenly“ blockiert die Seite absichtlich mehrfach für 40 ms.
 - **Live und Offline sind derselbe Weg.** `renderOffline.ts` benutzt dieselbe Notensammlung und denselben Graphen in einem `OfflineAudioContext`. Der WAV-Export in Phase 7 baut darauf auf und klingt deshalb wie die Wiedergabe.
+- **Ganze Songs rendern in Stücken** von zwei Sekunden. Der `OfflineAudioContext` hält an, bekommt die nächsten Noten und läuft weiter. Alle Noten auf einmal wären bei einem langen Song Zehntausende Knoten. Firefox kann beim Rendern nicht anhalten, dort geht alles auf einmal hinein.
+- **Song oder Pattern** folgt der Ansicht, solange nichts läuft (`followView` in `src/app/transport.ts`). So spielt die Leertaste immer das, was zu sehen ist. Aufgenommen wird nur ins Pattern, die Aufnahme schaltet deshalb um.
 - **Ein Transportzustand.** Er liegt in `AudioEngine`. Komponenten lesen ihn mit `useTransport`, ändern kann ihn nur die Engine.
 - **Ein Bildtakt.** `engine.onFrame` ist die einzige Animationsschleife. Position, Playhead, Aufleuchten und Pegel schreiben direkt ins DOM. Während der Wiedergabe rendert React nichts neu.
 - **Der AudioContext** entsteht mit der ersten Benutzeraktion. Nimmt das System das Gerät weg, zum Beispiel bei einem Anruf, geht die Wiedergabe auf Pause.
@@ -167,18 +190,6 @@ Farben, Schrift und Regeln stehen in [docs/DESIGN.md](docs/DESIGN.md).
 
 Diese Strukturen gibt es noch nicht im Code. Sie zeigen, wohin das Modell wächst.
 
-**Arrangement (Phase 5).** Clips verweisen auf Patterns, statt sie zu kopieren. Audiospuren nutzen dieselbe Liste.
-
-```ts
-type Clip =
-  | { type: 'pattern'; id: Id; row: number; start: Tick; length: Tick; offset: Tick; patternId: Id }
-  | { type: 'audio'; id: Id; row: number; start: Tick; length: Tick; offset: Tick; soundId: Id }
-
-interface Arrangement { rows: Row[]; clips: Clip[]; loop: { from: Tick; to: Tick } | null }
-```
-
-Der Song-Modus braucht dann eine zweite Sammelfunktion neben `collectNotes`, die Clips in Noten auflöst. Uhr und Graph ändern sich nicht.
-
 **Mixer (Phase 6).** Aus `track.channel` wird ein Verweis auf eigene Mixerkanäle, mit einer Migration.
 
 ```ts
@@ -227,8 +238,10 @@ Bewusst weggelassen: Router, UI-Bibliothek, Drag-and-drop-Bibliothek. Die drei B
 
 ## Tests
 
-- `tests/unit`: Samples beschreiben, stimmen, schneiden und speichern, WAV schreiben, Noten bearbeiten, Akkorde in allen Tonarten, MIDI lesen und schreiben, Tempo und Swing, Raster, Rolls, Zufall, Quantisieren, Kits, Notensammlung über Loopgrenzen, Befehle, Verlauf, Speichern, Dateiformat, Limiter, alle Sounds und Vorlagen.
+- `tests/unit`: Arrangement und Song-Wiedergabe, Samples beschreiben, stimmen, schneiden und speichern, WAV schreiben, Noten bearbeiten, Akkorde in allen Tonarten, MIDI lesen und schreiben, Tempo und Swing, Raster, Rolls, Zufall, Quantisieren, Kits, Notensammlung über Loopgrenzen, Befehle, Verlauf, Speichern, Dateiformat, Limiter, alle Sounds und Vorlagen.
 - `tests/e2e/audio.spec.ts`: rendert echtes Audio und misst die Samples (Raster, Swing, Rolls, Triolen, Tonhöhe, Notenlänge, Glide, Schnitt, Loop, Umkehrung, Pan, Mute, Solo, Choke, Pegel) und beobachtet die laufende Engine.
+- `tests/e2e/song.spec.ts`: rendert ganze Songs und prüft, dass jeder Clip auf das Sample genau einsetzt, und beobachtet den laufenden Song samt Loop, Sprung und Mute.
+- `tests/e2e/arrangement.spec.ts`: platziert, zieht, schneidet und gruppiert mit Maus und Tastatur.
 - `tests/e2e/app.spec.ts`: bedient die App wie ein Mensch, einschließlich Neuladen und Projektdatei.
 - `tests/e2e/samples.spec.ts`: importiert Dateien, lässt sie auf Spuren fallen, schneidet sie und nimmt sie in einer Projektdatei in einen anderen Browser mit.
 - `tests/e2e/pianoroll.spec.ts`: zeichnet, zieht, tippt und nimmt auf, exportiert eine MIDI-Datei und liest sie wieder ein. Das MIDI-Keyboard ist dort nachgestellt.
@@ -239,6 +252,7 @@ Bewusst weggelassen: Router, UI-Bibliothek, Drag-and-drop-Bibliothek. Die drei B
 - Web MIDI gibt es in Chrome, Edge und Firefox, nicht in Safari. Dort bleibt die Buchstabentastatur. Mit einem echten Keyboard ist die Eingabe noch nicht geprüft.
 - Aus MIDI-Dateien kommen Noten, Namen, Instrumente, Tempo und Taktart. Tempowechsel, Pitch-Bend und Controller gehen verloren.
 - Wechselt ein Regler die Wellenform oder die Zahl der Kopien, hört man das ab der nächsten Note.
+- Audio-Clips gehen vorerst direkt auf den Master. Eigene Kanäle bekommen ihre Zeilen in Phase 6.
 - Tempo und Swing gelten für das ganze Projekt, Tempowechsel gibt es nicht.
 - Ein Loop folgt dem Projekttempo nicht von selbst, Time-Stretching fehlt noch. Der Tempofilter findet Loops, die schon passen.
 - Eigene Samples gehören zu diesem Browser. Löscht jemand dessen Websitedaten, sind sie weg. Projektdateien sind das Backup.

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import type { Note } from '../../core/schema'
 import { patternTicks } from '../../core/timing'
 import { findSound } from '../../library/catalog'
@@ -7,6 +7,7 @@ import { selectNotes, setRoll, useRoll } from '../../state/rollStore'
 import { useSettings } from '../../state/settingsStore'
 import { useView } from '../../state/viewStore'
 import { trackStyle } from '../../ui/force'
+import { useStageFocus } from '../../ui/stageFocus'
 import { InstrumentPanel } from '../instrument/InstrumentPanel'
 import { PatternBar } from '../sequencer/PatternBar'
 import { HarmonyPanel } from './HarmonyPanel'
@@ -24,8 +25,7 @@ export function PianoRoll() {
   const track = useProject(selectActiveTrack)
   const dock = useView((s) => s.dock)
   const keyStrip = useSettings((s) => s.keyStrip)
-  const frame = useRef<HTMLDivElement>(null)
-  const byPointer = useRef(false)
+  const focus = useStageFocus()
   const notes = (track && pattern?.lanes[track.id]) ?? NO_NOTES
 
   useEffect(() => setRoll({ cursor: 0 }), [track?.id, pattern?.id])
@@ -42,9 +42,6 @@ export function PianoRoll() {
     if (known.length !== selection.size) selectNotes(known.map((n) => n.id))
   }, [notes])
 
-  // The keys belong to the notes from the start, and again after every click on a control.
-  useEffect(() => focusStage(frame.current), [])
-
   if (!project || !pattern) return null
   if (!track) {
     return (
@@ -58,24 +55,7 @@ export function PianoRoll() {
   }
   const end = patternTicks(pattern, project.timeSignature)
   return (
-    <div
-      ref={frame}
-      className="flex min-h-0 min-w-0 flex-1 flex-col"
-      onPointerDown={() => (byPointer.current = true)}
-      onKeyDown={() => (byPointer.current = false)}
-      onChange={(event) => {
-        if (byPointer.current && event.target instanceof HTMLSelectElement) {
-          focusStage(event.currentTarget)
-        }
-      }}
-      onClick={(event) => {
-        // Only after a real click. Who walks with Tab stays where they are.
-        const { target, detail } = event
-        if (detail > 0 && target instanceof Element && target.closest('button')) {
-          focusStage(event.currentTarget)
-        }
-      }}
-    >
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col" {...focus}>
       <PatternBar project={project} pattern={pattern} unit="bars" />
       <Toolbar project={project} track={track} notes={notes} end={end} />
       <div className="relative flex min-h-0 flex-1">
@@ -104,11 +84,4 @@ export function PianoRoll() {
       )}
     </div>
   )
-}
-
-/** Gives the keyboard to the notes, unless somebody is typing or a menu has just opened. */
-function focusStage(frame: HTMLElement | null): void {
-  if (document.querySelector('dialog[open], [popover]:popover-open')) return
-  if (document.activeElement?.matches('input, textarea')) return
-  frame?.querySelector<HTMLElement>('[data-roll]')?.focus({ preventScroll: true })
 }

@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { decodeMidi, encodeMidi } from '../../src/core/midi'
-import { createProject, isOn, pad, saved, select } from './helpers'
+import { chord, createProject, isOn, pad, saved, select } from './helpers'
 
 /** Same as in viewport.ts. */
 const KEYS_WIDTH = 68
@@ -139,10 +139,7 @@ test('letters write notes and chords one after another', async ({ page }) => {
   // Nothing to switch on and nowhere to click first.
   await page.keyboard.press('a')
   await page.keyboard.press('d')
-  await page.keyboard.down('a')
-  await page.keyboard.down('d')
-  await page.keyboard.down('g')
-  for (const key of ['a', 'd', 'g']) await page.keyboard.up(key)
+  await chord(page, 'a', 'd', 'g')
   expect(await notes(page)).toEqual([
     'C4, bar 1, beat 1, 0.5 beats, force 100',
     'E4, bar 1, beat 1.5, 0.5 beats, force 100',
@@ -516,8 +513,7 @@ test('a guitar from the library is played, strummed and exported as a guitar', a
   // The track was called Kick, which it is not any more.
   await expect(page.getByRole('combobox', { name: 'Track' })).toHaveText(/Steel Guitar/)
   await isOn(page.getByRole('button', { name: 'One voice' }), false)
-  for (const key of ['a', 'd', 'g']) await page.keyboard.down(key)
-  for (const key of ['a', 'd', 'g']) await page.keyboard.up(key)
+  await chord(page, 'a', 'd', 'g')
   await expect.poll(() => pitches(page)).toEqual(['C4', 'E4', 'G4'])
 
   const strum = page.getByRole('button', { name: 'Strum' })

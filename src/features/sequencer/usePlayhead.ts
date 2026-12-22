@@ -30,7 +30,7 @@ export function usePlayhead(root: RefObject<HTMLElement | null>, swing: number, 
         })
       }
 
-      const visible = playing || tick > 0
+      const visible = tick !== null && (playing || tick > 0)
       const step = visible ? Math.floor(removeSwing(tick, swing) / TICKS_PER_STEP) : -1
       if (step === shown && hidden === !visible) return
       shown = step

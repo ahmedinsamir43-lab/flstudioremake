@@ -68,7 +68,10 @@ export const ACCENT_VELOCITY = 127
 
 /** Every sound a project cannot do without. */
 export const soundIdsOf = (project: Project): Set<string> =>
-  new Set(project.tracks.map((track) => track.instrument.soundId))
+  new Set([
+    ...project.tracks.map((track) => track.instrument.soundId),
+    ...project.arrangement.clips.flatMap((clip) => (clip.type === 'audio' ? [clip.soundId] : [])),
+  ])
 
 export const findTrack = (project: Project, trackId: string | null) =>
   project.tracks.find((t) => t.id === trackId)
@@ -131,10 +134,40 @@ export const defaultPitch = (sound: SoundRef, key: MusicalKey) =>
 
 type ProjectSettings = Pick<Project, 'name' | 'bpm' | 'timeSignature' | 'key' | 'swing' | 'master'>
 
-export const updateProject = (project: Project, patch: Partial<ProjectSettings>): Project => ({
-  ...project,
-  ...patch,
-})
+export const updateProject = (project: Project, patch: Partial<ProjectSettings>): Project => {
+  const next = { ...project, ...patch }
+  const stretch = ticksPerBar(next.timeSignature) / ticksPerBar(project.timeSignature)
+  return stretch === 1 ? next : stretchArrangement(next, stretch)
+}
+
+/** What was in bar five is in bar five after a change of the time signature as well. */
+function stretchArrangement(project: Project, by: number): Project {
+  const { clips, sections, loop } = project.arrangement
+  const scale = (tick: number) => Math.round(tick * by)
+  const between = (start: number, end: number) => Math.max(1, scale(end) - scale(start))
+  return {
+    ...project,
+    arrangement: {
+      ...project.arrangement,
+      clips: clips.map((clip) =>
+        clip.type === 'audio'
+          ? { ...clip, start: scale(clip.start) }
+          : {
+              ...clip,
+              start: scale(clip.start),
+              length: between(clip.start, clip.start + clip.length),
+              offset: scale(clip.offset),
+            },
+      ),
+      sections: sections.map((s) => ({
+        ...s,
+        start: scale(s.start),
+        length: between(s.start, s.start + s.length),
+      })),
+      loop: loop && { start: scale(loop.start), end: scale(loop.start) + between(loop.start, loop.end) },
+    },
+  }
+}
 
 // Tracks
 
@@ -326,9 +359,32 @@ export function setTrackSound(
 
 // Patterns
 
-export const createPattern = (name: string, bars = 1): Pattern => ({
+/** Neighbours in this order are easy to tell apart. */
+const PATTERN_COLORS: readonly TrackColor[] = [
+  'cobalt',
+  'brass',
+  'plum',
+  'moss',
+  'ember',
+  'indigo',
+  'verdigris',
+  'rust',
+  'violet',
+  'ash',
+]
+
+export const patternColor = (index: number) => PATTERN_COLORS[index % PATTERN_COLORS.length]!
+
+/** The colour that fewest patterns have. */
+function freeColor({ patterns }: Project): TrackColor {
+  const uses = (color: TrackColor) => patterns.filter((p) => p.color === color).length
+  return PATTERN_COLORS.reduce((best, color) => (uses(color) < uses(best) ? color : best))
+}
+
+export const createPattern = (name: string, bars = 1, color = patternColor(0)): Pattern => ({
   id: newId(),
   name,
+  color,
   bars,
   lanes: {},
   divisions: {},
@@ -342,7 +398,7 @@ const nextPatternName = (project: Project) => {
 }
 
 export function addPattern(project: Project, bars = 1): { project: Project; pattern: Pattern } {
-  const pattern = createPattern(nextPatternName(project), bars)
+  const pattern = createPattern(nextPatternName(project), bars, freeColor(project))
   return { project: { ...project, patterns: [...project.patterns, pattern] }, pattern }
 }
 
@@ -356,6 +412,7 @@ export function duplicatePattern(
   const pattern: Pattern = {
     ...source,
     id: newId(),
+    color: freeColor(project),
     name: uniqueName(
       source.name,
       project.patterns.map((p) => p.name),
@@ -372,14 +429,23 @@ export function duplicatePattern(
   return { project: { ...project, patterns }, pattern }
 }
 
-/** The last pattern cannot be removed, a project always has somewhere to play. */
+/** Takes its clips along. The last one cannot be removed, a project always has somewhere to play. */
 export function removePattern(project: Project, patternId: string): Project {
   if (project.patterns.length <= 1 || !findPattern(project, patternId)) return project
-  return { ...project, patterns: project.patterns.filter((p) => p.id !== patternId) }
+  const { arrangement } = project
+  const clips = arrangement.clips.filter((c) => c.type === 'audio' || c.patternId !== patternId)
+  return {
+    ...project,
+    patterns: project.patterns.filter((p) => p.id !== patternId),
+    arrangement: clips.length === arrangement.clips.length ? arrangement : { ...arrangement, clips },
+  }
 }
 
 export const renamePattern = (project: Project, patternId: string, name: string) =>
   mapPattern(project, patternId, (p) => (name.trim() ? { ...p, name: name.trim() } : p))
+
+export const colorPattern = (project: Project, patternId: string, color: TrackColor) =>
+  mapPattern(project, patternId, (p) => (p.color === color ? p : { ...p, color }))
 
 export const clearPattern = (project: Project, patternId: string) =>
   mapPattern(project, patternId, (p) => (Object.keys(p.lanes).length ? { ...p, lanes: {} } : p))

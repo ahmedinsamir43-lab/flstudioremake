@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useCompact } from '../../app/hooks'
 import { takeDrop } from '../../app/importSamples'
 import { usePendingMidi } from '../../app/midiFiles'
+import { followView } from '../../app/transport'
 import { useProject } from '../../state/projectStore'
 import { updateSettings, useSettings } from '../../state/settingsStore'
 import { setView, useView } from '../../state/viewStore'
@@ -25,6 +26,9 @@ export function Workspace() {
   const shortcuts = useView((s) => s.shortcuts)
   const [dialog, setDialog] = useState<'details' | 'settings' | null>(null)
   const midi = usePendingMidi((s) => s.file)
+  useEffect(() => followView(view), [view])
+  // The dashboard plays patterns.
+  useEffect(() => () => followView('beat'), [])
   if (!project) return null
 
   const active = VIEWS.find((v) => v.id === view)

@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto'
 import { openDB } from 'idb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { updateProject } from '../../src/core/commands'
+import { createPatternClip } from '../../src/core/arrangement'
+import { addPattern, updateProject } from '../../src/core/commands'
 import { setStep } from '../../src/core/steps'
 import { parseProject, ProjectFormatError } from '../../src/core/migrations'
 import { setDivision } from '../../src/core/steps'
@@ -61,6 +62,35 @@ describe('parseProject', () => {
     expect(guitar).toMatchObject({ envelope: { release: 0.3 } })
   })
 
+  it('gives a project from version 4 an empty arrangement and its patterns a colour each', () => {
+    const { project } = drumProject([0])
+    const old = JSON.parse(JSON.stringify(addPattern(project).project))
+    old.schemaVersion = 4
+    delete old.arrangement
+    for (const pattern of old.patterns) delete pattern.color
+    const { patterns, arrangement } = parseProject(old)
+    expect(patterns.map((p) => p.color)).toEqual(['cobalt', 'brass'])
+    expect(arrangement.rows.map((r) => r.name)).toEqual([1, 2, 3, 4, 5, 6].map((n) => `Row ${n}`))
+    expect(arrangement).toMatchObject({ clips: [], sections: [], groups: [], loop: null })
+  })
+
+  it('drops clips of patterns and rows that are gone', () => {
+    const { project } = drumProject([0])
+    const [row, other] = project.arrangement.rows
+    const clip = createPatternClip(project, project.patterns[0]!, row!.id, 0)
+    const broken = {
+      ...project,
+      arrangement: {
+        ...project.arrangement,
+        rows: [row, { ...other, groupId: 'gone' }],
+        clips: [clip, { ...clip, id: 'b', patternId: 'gone' }, { ...clip, id: 'c', rowId: 'gone' }],
+      },
+    }
+    const { arrangement } = parseProject(broken)
+    expect(arrangement.clips).toEqual([clip])
+    expect(arrangement.rows[1]).toEqual({ ...other, groupId: null })
+  })
+
   it('drops notes and grids of tracks that are gone', () => {
     const { project, patternId, trackId } = drumProject([0])
     const parsed = parseProject({ ...setDivision(project, patternId, trackId, '1/32'), tracks: [] })
@@ -72,7 +102,9 @@ describe('parseProject', () => {
     // What the first release wrote: no rolls, no chance, no grids.
     const old = JSON.parse(JSON.stringify(project))
     old.schemaVersion = 1
+    delete old.arrangement
     for (const pattern of old.patterns) {
+      delete pattern.color
       delete pattern.divisions
       for (const note of Object.values<Record<string, unknown>[]>(pattern.lanes).flat()) {
         delete note.repeat

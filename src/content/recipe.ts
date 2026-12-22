@@ -1,16 +1,21 @@
-import { createPattern, createTrack, defaultPitch } from '../core/commands'
+import { createArrangement, createAudioClip, createPatternClip, putClips, SECTION_KINDS } from '../core/arrangement'
+import { createPattern, createTrack, defaultPitch, patternColor } from '../core/commands'
 import { newId } from '../core/id'
 import {
   CHANCE_MAX,
   SCHEMA_VERSION,
+  type Clip,
   type Division,
   type MusicalKey,
   type Pattern,
   type Project,
+  type Row,
+  type Section,
   type TimeSignature,
   type TrackColor,
 } from '../core/schema'
 import { laneGrid } from '../core/grid'
+import { secondsToTicks, ticksPerBar } from '../core/timing'
 import { findSound } from '../library/catalog'
 
 /**
@@ -51,6 +56,18 @@ export interface Recipe {
   timeSignature?: TimeSignature
   tracks: Record<string, RecipeTrack>
   patterns: readonly { name: string; bars: number; parts: Record<string, Part> }[]
+  song?: RecipeSong
+}
+
+/** What the patterns add up to. */
+export interface RecipeSong {
+  /** One part after the other. A pattern repeats until its part is over. */
+  parts: readonly { section: string; pattern: string; bars: number }[]
+  /**
+   * Recordings on a row of their own. `at` counts bars from the start, and one
+   * that leads in ends there instead of starting there.
+   */
+  effects?: readonly { sound: string; seconds: number; at: number; leadsIn?: boolean; gainDb?: number }[]
 }
 
 interface Hit {
@@ -110,8 +127,8 @@ export function buildProject(recipe: Recipe, name = recipe.name): Project {
     return { slot, sound, track }
   })
 
-  const patterns = recipe.patterns.map((source) => {
-    const pattern: Pattern = createPattern(source.name, source.bars)
+  const patterns = recipe.patterns.map((source, index) => {
+    const pattern: Pattern = createPattern(source.name, source.bars, patternColor(index))
     for (const [slot, part] of Object.entries(source.parts)) {
       const target = tracks.find((t) => t.slot === slot)
       if (!target) throw new Error(`Recipe ${recipe.id} has a part for unknown track ${slot}`)
@@ -137,7 +154,7 @@ export function buildProject(recipe: Recipe, name = recipe.name): Project {
     return pattern
   })
 
-  return {
+  const project: Project = {
     schemaVersion: SCHEMA_VERSION,
     id: newId(),
     name,
@@ -148,6 +165,31 @@ export function buildProject(recipe: Recipe, name = recipe.name): Project {
     swing: recipe.swing ?? 50,
     tracks: tracks.map((t) => t.track),
     patterns,
+    arrangement: createArrangement(),
     master: { gainDb: 0 },
   }
+  return recipe.song ? arrange(project, recipe.song) : project
+}
+
+function arrange(project: Project, { parts, effects = [] }: RecipeSong): Project {
+  const bar = ticksPerBar(project.timeSignature)
+  const [beat, fx, ...rest] = project.arrangement.rows as [Row, Row, ...Row[]]
+  const rows = [{ ...beat, name: 'Beat' }, { ...fx, name: 'Effects' }, ...rest]
+  const sections: Section[] = []
+  const clips: Clip[] = []
+  let start = 0
+  for (const { section, pattern: name, bars } of parts) {
+    const pattern = project.patterns.find((p) => p.name === name)
+    if (!pattern) throw new Error(`The song of ${project.name} uses unknown pattern ${name}`)
+    const length = bars * bar
+    const color = SECTION_KINDS.find((kind) => kind.name === section)?.color ?? pattern.color
+    sections.push({ id: newId(), name: section, color, start, length })
+    clips.push({ ...createPatternClip(project, pattern, beat.id, start), length })
+    start += length
+  }
+  for (const { sound, seconds, at, leadsIn, gainDb = 0 } of effects) {
+    const from = at * bar - (leadsIn ? Math.round(secondsToTicks(seconds, project.bpm)) : 0)
+    clips.push({ ...createAudioClip(sound, seconds, fx.id, from), gainDb })
+  }
+  return putClips({ ...project, arrangement: { ...project.arrangement, rows, sections } }, clips)
 }

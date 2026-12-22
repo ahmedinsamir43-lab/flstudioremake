@@ -6,7 +6,7 @@ import { z } from 'zod'
  * Nothing in here may depend on the UI, on React or on Web Audio.
  */
 
-export const SCHEMA_VERSION = 4
+export const SCHEMA_VERSION = 5
 
 /** Ticks per quarter note. All musical positions are integers on this grid. */
 export const PPQ = 480
@@ -25,6 +25,9 @@ export const TRACKS_MAX = 128
 export const PATTERNS_MAX = 512
 /** Bars in a pattern. */
 export const BARS_MAX = 16
+export const ROWS_MAX = 128
+export const CLIPS_MAX = 8192
+export const SECTIONS_MAX = 256
 export const GAIN_MIN_DB = -60
 export const GAIN_MAX_DB = 6
 
@@ -85,6 +88,8 @@ export const noteSchema = z.object({
 export const patternSchema = z.object({
   id,
   name,
+  /** What its clips look like in the arrangement. */
+  color: z.enum(TRACK_COLORS),
   bars: z.number().int().min(1).max(BARS_MAX),
   /** Notes per track id. A track without an entry is silent in this pattern. */
   lanes: z.record(id, z.array(noteSchema)),
@@ -209,6 +214,81 @@ export const trackSchema = z.object({
   chokeGroup: z.string().max(32).nullable(),
 })
 
+const tick = z.number().int().min(0)
+const onRow = { id, rowId: id, start: tick }
+
+/** Plays a pattern, over and over if the clip is longer than the pattern. */
+export const patternClipSchema = z.object({
+  type: z.literal('pattern'),
+  ...onRow,
+  length: tick.min(1),
+  patternId: id,
+  /** Ticks into the pattern at which the clip starts. */
+  offset: tick,
+})
+
+/**
+ * Plays a recording once. What belongs to the recording is in seconds, so that
+ * another tempo does not cut its end off.
+ */
+export const audioClipSchema = z.object({
+  type: z.literal('audio'),
+  ...onRow,
+  soundId: id,
+  /** Length of the whole recording. */
+  whole: z.number().positive(),
+  /** Seconds into the recording at which the clip starts, and how many it plays. */
+  offset: z.number().min(0),
+  seconds: z.number().positive(),
+  gainDb: z.number().min(-36).max(36),
+  fadeIn: z.number().min(0),
+  fadeOut: z.number().min(0),
+})
+
+export const clipSchema = z.discriminatedUnion('type', [patternClipSchema, audioClipSchema])
+
+/** A line of the arrangement. Any clip can lie on any row. */
+export const rowSchema = z.object({
+  id,
+  name,
+  /** Rows of one group stand below each other. */
+  groupId: id.nullable(),
+  mute: z.boolean(),
+  solo: z.boolean(),
+})
+
+export const rowGroupSchema = z.object({
+  id,
+  name,
+  color: z.enum(TRACK_COLORS),
+  folded: z.boolean(),
+  mute: z.boolean(),
+  solo: z.boolean(),
+})
+
+/** A part of the song like a verse. Sections never overlap. */
+export const sectionSchema = z.object({
+  id,
+  name,
+  color: z.enum(TRACK_COLORS),
+  start: tick,
+  length: tick.min(1),
+})
+
+export const arrangementSchema = z.object({
+  rows: z.array(rowSchema).min(1).max(ROWS_MAX),
+  groups: z.array(rowGroupSchema).max(ROWS_MAX),
+  /** Clips on one row never overlap. */
+  clips: z.array(clipSchema).max(CLIPS_MAX),
+  /** In the order in which they play. */
+  sections: z.array(sectionSchema).max(SECTIONS_MAX),
+  /** What repeats while the loop is on. Null is the whole song. */
+  loop: z
+    .object({ start: tick, end: tick })
+    .refine(({ start, end }) => start < end, 'The end has to come after the start')
+    .nullable(),
+})
+
 export const timeSignatureSchema = z.object({
   beats: z.number().int().min(2).max(12),
   unit: z.union([z.literal(4), z.literal(8)]),
@@ -232,12 +312,20 @@ export const projectSchema = z.object({
   swing: z.number().min(SWING_MIN).max(SWING_MAX),
   tracks: z.array(trackSchema).max(TRACKS_MAX),
   patterns: z.array(patternSchema).min(1).max(PATTERNS_MAX),
+  arrangement: arrangementSchema,
   master: z.object({ gainDb }),
 })
 
 export type Note = z.infer<typeof noteSchema>
 export type Division = (typeof DIVISIONS)[number]
 export type Pattern = z.infer<typeof patternSchema>
+export type PatternClip = z.infer<typeof patternClipSchema>
+export type AudioClip = z.infer<typeof audioClipSchema>
+export type Clip = z.infer<typeof clipSchema>
+export type Row = z.infer<typeof rowSchema>
+export type RowGroup = z.infer<typeof rowGroupSchema>
+export type Section = z.infer<typeof sectionSchema>
+export type Arrangement = z.infer<typeof arrangementSchema>
 export type Instrument = z.infer<typeof instrumentSchema>
 export type SamplerInstrument = z.infer<typeof samplerSchema>
 export type SynthInstrument = z.infer<typeof synthSchema>
