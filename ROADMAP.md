@@ -11,7 +11,7 @@ Jede Phase endet mit einer App, die startet, getestet ist und sich benutzen läs
 | 5 | Arrangement und Song-Modus | **fertig** |
 | 6 | Mixer, Effekte, Automation | **fertig** |
 | 7 | Export: WAV, MP3, MIDI, Stems | **fertig** |
-| 8 | Assistent | geplant |
+| 8 | Werkzeuge nach Regeln und die Schnittstelle für einen Assistenten | **fertig** |
 
 ## Phase 1: Fundament (fertig)
 
@@ -110,16 +110,18 @@ Automation ist nach Phase 6 gewandert, denn die meisten Regler, die sie fährt, 
 - [x] Fortschritt, Abbrechen, Wellenform und Spitzenpegel des Ergebnisses
 - [x] Tests, die exportierte Dateien wieder einlesen und vergleichen
 
-## Phase 8: Assistent
+## Phase 8: Werkzeuge und Schnittstelle für einen Assistenten (fertig)
 
-- [ ] Befehle aus `core/commands.ts` als geprüfte JSON-Schnittstelle
-- [ ] Regelbasierte Werkzeuge, die auch so benannt sind: Fill, Variation, Humanize, Basslinie zur Tonart
-- [ ] Anbindung eines Sprachmodells über einen eigenen Server, damit kein Schlüssel im Browser liegt
-- [ ] Vorschläge anhören, annehmen oder verwerfen, ein Schritt im Verlauf
+- [x] Befehle als geprüfte JSON-Schnittstelle, mit Fehlermeldungen, aus denen ein Modell sich korrigieren kann
+- [x] Beschreibung des Projekts, die ein Sprachmodell lesen und Note für Note zurückschicken kann
+- [x] Aufgaben für Beat, Melodie, Drums und Arrangement, jede mit eigenen erlaubten Befehlen
+- [x] Regelbasierte Werkzeuge, die auch so benannt sind: Fill, Variation, Humanize, Bassline
+- [x] Vorschläge anhören, vergleichen, annehmen oder verwerfen, ein Schritt im Verlauf
 
-Bis zur echten Anbindung erscheint in der App kein KI-Knopf.
+Ein Sprachmodell ist **nicht** angebunden, und in der App gibt es keinen KI-Knopf. Dafür fehlt ein eigener Server, der den Schlüssel verwahrt, denn GitHub Pages liefert nur Dateien aus.
 
 ## Danach
 
+- Ein Sprachmodell an die Schnittstelle aus Phase 8 anschließen (siehe [ARCHITECTURE.md](ARCHITECTURE.md#werkzeuge-und-assistent))
 - Desktop-Version (Empfehlung und Gründe in [ARCHITECTURE.md](ARCHITECTURE.md#desktop))
 - Cloud-Sync mit Konto

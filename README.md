@@ -2,7 +2,7 @@
 
 Eine Musikproduktionsumgebung im Browser. Beats Schritt für Schritt bauen, Melodien und Akkorde in der Piano Roll schreiben, eigene Samples schneiden, daraus einen ganzen Song bauen, ihn mit Effekten mischen und als WAV, MP3 oder MIDI ausgeben.
 
-Aktueller Stand: **Phase 7** von 8. Was schon geht und was noch kommt, steht in [ROADMAP.md](ROADMAP.md).
+Alle acht geplanten Phasen sind fertig. Was darin steckt und was danach kommen kann, steht in [ROADMAP.md](ROADMAP.md).
 
 ## Als Web-App öffnen
 
@@ -121,6 +121,19 @@ Oben auf **Mixer** wechseln. Jede Spur hat hier einen Kanal in ihrer Farbe: Effe
 - **Tastatur:** `←` `→` wählt einen Kanal, `↑` `↓` macht ihn lauter oder leiser, mit Umschalt in größeren Schritten.
 
 Doppelklick stellt jeden Regler und Fader auf seinen Ausgangswert. Rechtsklick lässt ihn vom Song bewegen, siehe **Regler fahren lassen** oben. Solange der Song läuft, bewegt sich der Regler sichtbar mit, danach steht er wieder, wo du ihn hattest.
+
+## Werkzeuge
+
+Über den Patterns steht **Tools**. Vier kleine Helfer schreiben Noten, wenn dir gerade nichts einfällt:
+
+- **Fill** setzt einen Drum-Fill ans Ende des Patterns, über einen, zwei oder vier Schläge.
+- **Variation** ändert ein paar Noten der gewählten Spur oder aller Spuren. Die Eins bleibt, Melodien bleiben in der Tonart.
+- **Humanize** nimmt Noten leicht aus dem Raster und macht sie ungleich laut, wie von Hand gespielt.
+- **Bassline** liest die Akkorde aus den anderen Spuren und schreibt den Bass dazu: mit der Kick, in Achteln oder als lange Töne. Fehlt eine Bassspur, legt das Werkzeug eine an.
+
+Das Ergebnis steht sofort im Pattern und ist zu hören, am besten bei laufendem Beat. **Another one** würfelt neu, **Before** zeigt zum Vergleich den alten Stand. **Keep** behält es, **New pattern** legt es als eigenes Pattern dahinter, **Discard** nimmt es spurlos zurück. Alles bleibt normal bearbeitbar.
+
+Dahinter stecken feste Regeln und ein Würfel, keine künstliche Intelligenz.
 
 ## Exportieren
 

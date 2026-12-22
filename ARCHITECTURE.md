@@ -128,7 +128,7 @@ Kurven und Befehle in `src/core/automation.ts`.
 
 ### MIDI-Dateien
 
-Lesen und Schreiben ist eigener Code (`src/core/midi.ts`), etwa 250 Zeilen ohne Abhängigkeit. Der Export schreibt, was man hört: Rolls ausgeschrieben, Swing eingerechnet. Zufall gehört nicht in eine Notendatei, dort stehen alle Noten. Schlagzeug geht auf Kanal 10 mit den üblichen General-MIDI-Tasten, und `src/library/generalMidi.ts` ordnet diese Tasten beim Import wieder Sounds zu. Dieselbe Datei übersetzt die 128 General-MIDI-Instrumente in beide Richtungen: Eine Geigenstimme kommt als Geige herein und geht als Geige hinaus.
+Lesen und Schreiben ist eigener Code (`src/core/midi.ts`), etwa 250 Zeilen ohne Abhängigkeit. Der Export schreibt, was man hört: Rolls ausgeschrieben, Swing eingerechnet. Bei einem Pattern stehen alle Noten darin, auch die mit Zufall, bei einem Song genau die, die zu hören sind. Schlagzeug geht auf Kanal 10 mit den üblichen General-MIDI-Tasten, und `src/library/generalMidi.ts` ordnet diese Tasten beim Import wieder Sounds zu. Dieselbe Datei übersetzt die 128 General-MIDI-Instrumente in beide Richtungen: Eine Geigenstimme kommt als Geige herein und geht als Geige hinaus.
 
 Ein Import legt immer neue Patterns an, nie überschreibt er etwas. Was länger ist als 16 Takte, wird in Stücke zu 8 Takten geteilt.
 
@@ -244,20 +244,32 @@ Alle 112 mitgelieferten Sounds entstehen aus eigenem Code: 51 berechnete Samples
 
 Farben, Schrift und Regeln stehen in [docs/DESIGN.md](docs/DESIGN.md).
 
-## Geplante Erweiterungen des Datenmodells
+## Werkzeuge und Assistent
 
-Diese Strukturen gibt es noch nicht im Code. Sie zeigen, wohin das Modell wächst.
-
-**Assistent (Phase 8).** Der Assistent liefert kein Audio, sondern eine Liste von Befehlen aus `core/commands.ts` als geprüftes JSON.
+Wer oder was auch immer Musik vorschlägt, liefert kein Audio, sondern **Befehle auf denselben Patterns, Noten und Clips**, die auch Menschen bearbeiten. Ein Vorschlag ist einfaches JSON:
 
 ```ts
-interface AssistantProposal {
+interface Proposal {
   summary: string
-  commands: { command: CommandName; args: unknown }[]  // je Befehl ein Zod-Schema
+  commands: { command: 'addTrack' | 'writeNotes' | …; args: … }[]
 }
 ```
 
-Ein Vorschlag wird auf eine Kopie des Projekts angewendet, lässt sich anhören und landet erst nach Zustimmung als ein einziger Schritt im Verlauf. Solange kein Sprachmodell angebunden ist, gibt es in der Oberfläche auch keinen Assistenten.
+- **Neun Befehle** stehen in `core/proposal.ts`, jeder mit Zod-Schema und Beschreibung. Was dort nicht steht, kann ein Vorschlag nicht, zum Beispiel etwas löschen.
+- **Nichts wird geglaubt.** `readProposal` prüft die Form, `applyProposal` führt auf einer Kopie aus und prüft das Ergebnis noch einmal gegen das Projektschema. Erfundene Sounds, Spuren oder Presets werden mit Grund und Nummer des Befehls abgelehnt, und es bleibt nichts Halbes zurück.
+- **Zeiten stehen in Viertelnoten,** 0,25 ist eine Sechzehntel. Das trifft ein Sprachmodell leichter als Ticks und kommt auf denselben Tick zurück. Neues bekommt mit `as` einen Namen, auf den sich spätere Befehle beziehen.
+- **Die Werkzeuge gehen denselben Weg.** `core/tools.ts` enthält Fill, Variation, Humanize und Bassline als reine Funktionen mit festem Würfel: gleiche Zahl, gleiches Ergebnis. Sie antworten mit einem `Proposal`. Die Schnittstelle ist dadurch in Benutzung und nicht nur gedacht.
+- **Der Vorschlag steht direkt im Pattern** (`app/tools.ts`), nicht in einem eigenen Vorschaufenster. Raster, Piano Roll und Wiedergabe zeigen ihn deshalb ohne Sonderfall. `tryOut` hält alle Versuche in einem Schritt des Verlaufs, Verwerfen entfernt auch den. Wer von Hand weiterarbeitet, hat angenommen.
+
+**Ein Sprachmodell ist nicht angebunden.** `core/assistant.ts` legt fest, wie es ginge:
+
+```ts
+interface Assistant {
+  answer(request: AssistantRequest, signal?: AbortSignal): Promise<unknown>
+}
+```
+
+Die Anfrage enthält den Wunsch, das Projekt in den Worten der Befehle (`briefOf`), die Sounds der Bibliothek und das JSON-Schema der Antwort. Vier Aufgaben (Beat, Melodie, Drums, Arrangement) erlauben je nur die Befehle, die sie brauchen. `ask` prüft die Antwort und gibt dem Modell bei einem Fehler genau eine zweite Chance, mit der Fehlermeldung. Zu bauen bleiben ein kleiner Server, der den Schlüssel verwahrt und Anfragen begrenzt, eine Klasse mit `answer`, und das Eingabefeld. Anhören, Vergleichen und Behalten gibt es schon.
 
 ## Desktop
 
@@ -286,11 +298,12 @@ Bewusst weggelassen: Router, UI-Bibliothek, Drag-and-drop-Bibliothek. Die drei B
 
 ## Tests
 
-- `tests/unit`: Export (ZIP, ID3, WAV in Stücken, Stems, Song als MIDI), Arrangement und Song-Wiedergabe, Samples beschreiben, stimmen, schneiden und speichern, WAV schreiben, Noten bearbeiten, Akkorde in allen Tonarten, MIDI lesen und schreiben, Tempo und Swing, Raster, Rolls, Zufall, Quantisieren, Kits, Notensammlung über Loopgrenzen, Befehle, Verlauf, Speichern, Dateiformat, Limiter, alle Sounds und Vorlagen.
+- `tests/unit`: Vorschläge und ihre Fehler, Werkzeuge auf allen Vorlagen und Demos mit vielen Würfen, Export (ZIP, ID3, WAV in Stücken, Stems, Song als MIDI), Arrangement und Song-Wiedergabe, Samples beschreiben, stimmen, schneiden und speichern, WAV schreiben, Noten bearbeiten, Akkorde in allen Tonarten, MIDI lesen und schreiben, Tempo und Swing, Raster, Rolls, Zufall, Quantisieren, Kits, Notensammlung über Loopgrenzen, Befehle, Verlauf, Speichern, Dateiformat, Limiter, alle Sounds und Vorlagen.
 - `tests/e2e/audio.spec.ts`: rendert echtes Audio und misst die Samples (Raster, Swing, Rolls, Triolen, Tonhöhe, Notenlänge, Glide, Schnitt, Loop, Umkehrung, Pan, Mute, Solo, Choke, Pegel) und beobachtet die laufende Engine.
 - `tests/e2e/effects.spec.ts`: schickt Testtöne durch echte Kanalzüge und misst, was herauskommt: Frequenzgang gegen die gezeichnete Kurve, Kompression in dB, Echos auf das Sample, Nachhallzeit, Laufzeitausgleich, Sends, Gruppen, Solo, Sidechain.
 - `tests/e2e/automation.spec.ts`: misst, dass jeder automatisierbare Regler dort ankommt, wo der Mixer ihn hinstellen würde, dass Fahrten ohne Stufen klingen, und zeichnet Kurven mit der Maus.
 - `tests/e2e/export.spec.ts`: lädt Dateien herunter, liest sie wieder ein und misst: Länge und Anfang auf das Sample, Bittiefe, MP3 gegen WAV, Stems gegen Mix, nahtloser Loop, Abbrechen, leerer Bereich.
+- `tests/e2e/tools.spec.ts`: wirft Fills und Variationen, vergleicht, behält, verwirft und prüft Verlauf und Wiedergabe.
 - `tests/e2e/mixer.spec.ts`: bedient den Mixer mit Maus und Tastatur und baut Effekte um, während der Beat läuft.
 - `tests/e2e/song.spec.ts`: rendert ganze Songs und prüft, dass jeder Clip auf das Sample genau einsetzt, und beobachtet den laufenden Song samt Loop, Sprung und Mute.
 - `tests/e2e/arrangement.spec.ts`: platziert, zieht, schneidet und gruppiert mit Maus und Tastatur.
@@ -300,6 +313,7 @@ Bewusst weggelassen: Router, UI-Bibliothek, Drag-and-drop-Bibliothek. Die drei B
 
 ## Bekannte Grenzen
 
+- Die Werkzeuge kennen Regeln, keinen Geschmack. Die Bassline erkennt Dreiklänge der Tonart, Akkorde von außerhalb ordnet sie dem ähnlichsten zu.
 - MP3-Dateien beginnen mit rund 25 ms Stille, die der Encoder braucht. Für Loops ist WAV richtig.
 - Der Export rechnet im Arbeitsspeicher. Eine Stunde in 96 kHz passt dort nicht hinein, dann hilft ein kürzerer Bereich oder eine kleinere Abtastrate.
 - Ist dasselbe Projekt in zwei Tabs offen, gewinnt der letzte Speichervorgang.
