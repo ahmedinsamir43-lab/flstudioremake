@@ -9,11 +9,12 @@ import { playClip, type ClipVoice } from './instruments/clip'
 import { playSample } from './instruments/sampler'
 import { playSynth, prepareSynth } from './instruments/synth'
 import type { Touch, Voice } from './instruments/voice'
+import { createSafety, loadWorklets } from './effects/dynamics'
+import { measureQuirks } from './effects/quirks'
+import { Mover, type UnitContext } from './effects/unit'
+import { MixerGraph } from './mixerGraph'
 import type { SampleBank } from './sampleBank'
-import limiterUrl from './worklets/limiter.worklet.ts?worker&url'
 
-/** Time constant for parameter moves. Fast to the ear, slow enough not to zip. */
-const SMOOTH = 0.008
 /** Notes one track may sound at once. The oldest makes room. */
 const POLYPHONY = { synth: 16, bass808: 16, sampler: 32 } as const
 /** Notes this close together in seconds count as played without a break, so they glide. */
@@ -35,6 +36,8 @@ interface Playing {
 interface Channel {
   input: GainNode
   panner: StereoPannerNode
+  /** The insert of the mixer it is connected to. */
+  to: AudioNode
   instrument: Instrument
   /** The latest note and when its key goes up. Glides start from it. */
   last: { pitch: number; until: number } | null
@@ -45,6 +48,8 @@ const AUDITION = 'audition'
 /** An audio clip that should be heard from `at` on. */
 export interface ClipCue {
   clip: AudioClip
+  /** The insert of its row. */
+  channelId: string | null
   at: number
   /** Seconds of the clip that are over by then. */
   into: number
@@ -58,47 +63,44 @@ const isSamePlace = (a: PatternClip, b: PatternClip) =>
  * The signal path. Works on any BaseAudioContext, so what the speakers get and
  * what an export writes come from the same nodes in the same order:
  *
- *   voice -> channel gain -> pan -> master gain -> limiter -> output
+ *   voice -> track gain -> pan -> insert -> groups, returns -> master -> limiter -> output
+ *
+ * What happens from the insert on is in mixerGraph.ts.
  */
 export class PlaybackGraph {
   /** Post limiter. Connect meters here. */
   readonly output: AudioNode
-  private readonly master: GainNode
+  readonly mixer: MixerGraph
   private readonly channels = new Map<string, Channel>()
   private readonly playing = new Set<Playing>()
   /** Audio clips by everything that says what they play when. */
   private readonly clips = new Map<string, ClipVoice>()
 
+  private readonly ctx: BaseAudioContext
+
   private constructor(
-    private readonly ctx: BaseAudioContext,
+    private readonly context: UnitContext,
     private readonly bank: SampleBank,
-    limiter: AudioNode | null,
   ) {
-    this.master = new GainNode(ctx, { channelCount: 2, channelCountMode: 'explicit' })
-    this.output = limiter ? this.master.connect(limiter) : this.master
+    const { ctx, hasWorklets } = context
+    this.ctx = ctx
+    this.mixer = new MixerGraph(context)
+    this.output = hasWorklets ? this.mixer.output.connect(createSafety(ctx)) : this.mixer.output
     this.output.connect(ctx.destination)
   }
 
   /** Asynchronous, because the limiter runs in a worklet that has to load first. */
   static async create(ctx: BaseAudioContext, bank: SampleBank): Promise<PlaybackGraph> {
-    // Worklets need a secure context. On plain http in a local network there are
-    // none, and an unlimited master is better than a silent one.
-    if (!('audioWorklet' in ctx) || !ctx.audioWorklet) {
-      console.warn('AudioWorklet is not available, the master runs without its limiter')
-      return new PlaybackGraph(ctx, bank, null)
-    }
-    await ctx.audioWorklet.addModule(limiterUrl)
-    const limiter = new AudioWorkletNode(ctx, 'beatforge-limiter', {
-      outputChannelCount: [2],
-      channelCount: 2,
-      channelCountMode: 'explicit',
-    })
-    return new PlaybackGraph(ctx, bank, limiter)
+    const [hasWorklets, quirks] = await Promise.all([loadWorklets(ctx), measureQuirks(ctx.sampleRate)])
+    // An unlimited master is better than a silent one.
+    if (!hasWorklets) console.warn('AudioWorklet is not available, the master runs without its limiter')
+    return new PlaybackGraph({ ctx, move: new Mover(ctx).to, hasWorklets, quirks }, bank)
   }
 
   /** Brings channels in line with the project without interrupting voices. */
   sync(project: Project): void {
-    this.set(this.master.gain, dbToGain(project.master.gainDb))
+    this.mixer.sync(project)
+    const { move } = this.context
     const alive = new Set(project.tracks.map((t) => t.id))
     for (const [id, channel] of this.channels) {
       if (alive.has(id)) continue
@@ -109,22 +111,30 @@ export class PlaybackGraph {
     for (const track of project.tracks) {
       const level = isAudible(project, track) ? dbToGain(track.channel.gainDb) : 0
       const { instrument } = track
+      const to = this.mixer.inputOf(track.channelId)
       const existing = this.channels.get(track.id)
       if (instrument.type === 'synth' && existing?.instrument !== instrument) {
         prepareSynth(this.ctx, instrument)
       }
       if (existing) {
-        this.set(existing.input.gain, level)
-        this.set(existing.panner.pan, track.channel.pan)
+        move(existing.input.gain, level)
+        move(existing.panner.pan, track.channel.pan)
+        if (existing.to !== to) {
+          existing.panner.disconnect()
+          existing.panner.connect(to)
+          existing.to = to
+        }
         if (existing.instrument !== instrument) {
           existing.instrument = instrument
           for (const p of this.playing) if (p.trackId === track.id) p.voice.update?.(instrument)
         }
       } else {
-        const input = new GainNode(this.ctx, { gain: level })
-        const panner = new StereoPannerNode(this.ctx, { pan: track.channel.pan })
-        input.connect(panner).connect(this.master)
-        this.channels.set(track.id, { input, panner, instrument, last: null })
+        const input = new GainNode(this.ctx)
+        const panner = new StereoPannerNode(this.ctx)
+        move(input.gain, level)
+        move(panner.pan, track.channel.pan)
+        input.connect(panner).connect(to)
+        this.channels.set(track.id, { input, panner, to, instrument, last: null })
       }
     }
   }
@@ -153,9 +163,9 @@ export class PlaybackGraph {
    */
   playClips(wanted: readonly ClipCue[], time: number, bpm: number): void {
     const due = new Set<string>()
-    for (const { clip, at, into } of wanted) {
+    for (const { clip, channelId, at, into } of wanted) {
       const { id, start, soundId, offset, seconds, fadeIn, fadeOut } = clip
-      const key = [id, start, soundId, offset, seconds, fadeIn, fadeOut, bpm].join()
+      const key = [id, start, soundId, offset, seconds, fadeIn, fadeOut, bpm, channelId].join()
       due.add(key)
       const known = this.clips.get(key)
       if (known) {
@@ -172,7 +182,7 @@ export class PlaybackGraph {
         if (this.clips.get(key) === voice) this.clips.delete(key)
       }
       const voice = playClip(this.ctx, buffer, clip, at + late, into + late, ended)
-      voice.output.connect(this.master)
+      voice.output.connect(this.mixer.inputOf(channelId))
       this.clips.set(key, voice)
     }
     this.cutClips(time, due)
@@ -232,7 +242,7 @@ export class PlaybackGraph {
     return voice
   }
 
-  /** Plays a library sound on its own, straight into the master. */
+  /** Plays a library sound on its own, past all channels but the master. */
   audition(soundId: string, time: number): boolean {
     const sound = findSound(soundId)
     if (!sound) return false
@@ -245,7 +255,7 @@ export class PlaybackGraph {
       seconds: AUDITION_SECONDS + slow,
     }
     const owner = { trackId: AUDITION, note: null, chokeKey: AUDITION }
-    return this.start(instrument, touch, this.master, owner) !== null
+    return this.start(instrument, touch, this.mixer.inputOf(null), owner) !== null
   }
 
   private start(
@@ -305,10 +315,5 @@ export class PlaybackGraph {
     for (const { voice } of this.playing) voice.cut(now)
     this.cutClips(now)
     for (const channel of this.channels.values()) channel.last = null
-  }
-
-  private set(param: AudioParam, value: number): void {
-    if (this.ctx instanceof OfflineAudioContext) param.value = value
-    else param.setTargetAtTime(value, this.ctx.currentTime, SMOOTH)
   }
 }

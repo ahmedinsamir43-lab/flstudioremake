@@ -11,6 +11,7 @@ import {
 } from '../../app/actions'
 import { importSamples } from '../../app/importSamples'
 import { exportTrack } from '../../app/midiFiles'
+import { openInMixer } from '../../app/mixerActions'
 import { strikeTrack } from '../../app/playing'
 import { DEFAULT_VELOCITY, renameTrack, updateChannel, updateTrack } from '../../core/commands'
 import { isMelody, notesByCell, type LaneGrid } from '../../core/grid'
@@ -199,6 +200,7 @@ export const TrackRow = memo(function TrackRow(props: Props) {
           <Menu
             items={[
               { label: 'Open in the piano roll', onSelect: openRoll },
+              { label: 'Open in the mixer', onSelect: () => openInMixer(track.channelId) },
               {
                 label: 'Copy steps',
                 shortcut: 'Ctrl C',

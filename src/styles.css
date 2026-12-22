@@ -370,3 +370,30 @@
     calc(var(--bar-ticks) * var(--px)) 100%,
     calc(var(--line-ticks) * var(--px)) 100%;
 }
+
+/* The cap of a mixer fader, milled like the one of the master volume, only upright. */
+@utility fader-cap {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  height: 18px;
+  transform: translateY(50%);
+  border-radius: 3px;
+  border: 1px solid var(--line-strong);
+  background: linear-gradient(to bottom, transparent 7px, var(--accent) 7px 9px, transparent 9px),
+    var(--raised);
+}
+
+/* Steel that takes on colour towards the loud end. A cover hides what is not reached. */
+@utility level-meter {
+  background: linear-gradient(
+    to top,
+    var(--heat-1) 0 12%,
+    var(--heat-2) 12% 28%,
+    var(--heat-3) 28% 46%,
+    var(--heat-4) 46% 62%,
+    var(--heat-5) 62% 74%,
+    var(--heat-6) 74% 85%,
+    var(--record) 85%
+  );
+}

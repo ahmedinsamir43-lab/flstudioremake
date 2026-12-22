@@ -1,11 +1,14 @@
 import { createArrangement, createAudioClip, createPatternClip, putClips, SECTION_KINDS } from '../core/arrangement'
 import { createPattern, createTrack, defaultPitch, patternColor } from '../core/commands'
+import { createEffect, EFFECT_PRESETS, type Effect, type EffectType } from '../core/effects'
 import { newId } from '../core/id'
+import { createChannel, createReturns, duckUnder } from '../core/mixer'
 import {
   CHANCE_MAX,
   SCHEMA_VERSION,
   type Clip,
   type Division,
+  type MixerChannel,
   type MusicalKey,
   type Pattern,
   type Project,
@@ -35,6 +38,9 @@ export type Part =
   | { grid: Division; steps: string }
   | readonly (readonly [step: number, interval: number, force: number, length?: number])[]
 
+/** An effect with one of its presets. */
+export type RecipeEffect = readonly [type: EffectType, preset: string]
+
 export interface RecipeTrack {
   name: string
   sound: string
@@ -43,6 +49,12 @@ export interface RecipeTrack {
   chokeGroup?: string
   length?: number
   color?: TrackColor
+  effects?: readonly RecipeEffect[]
+  /** How much of it goes to the returns, in decibels. */
+  reverb?: number
+  delay?: number
+  /** The track that turns this one down whenever it plays. */
+  duck?: string
 }
 
 export interface Recipe {
@@ -55,6 +67,14 @@ export interface Recipe {
   key: MusicalKey
   timeSignature?: TimeSignature
   tracks: Record<string, RecipeTrack>
+  /** Tracks that go through one channel together. */
+  groups?: readonly {
+    name: string
+    color: TrackColor
+    tracks: readonly string[]
+    gainDb?: number
+    effects?: readonly RecipeEffect[]
+  }[]
   patterns: readonly { name: string; bars: number; parts: Record<string, Part> }[]
   song?: RecipeSong
 }
@@ -111,6 +131,12 @@ export function readPart(part: Part): { grid: Division; hits: Hit[]; length: num
 export const chord = (step: number, length: number, force: number, intervals: readonly number[]) =>
   intervals.map((interval) => [step, interval, force, length] as const)
 
+function effectOf([type, name]: RecipeEffect): Effect {
+  const preset = EFFECT_PRESETS[type].find((p) => p.name === name)
+  if (!preset) throw new Error(`There is no preset ${name} for ${type}`)
+  return createEffect(type, preset.params)
+}
+
 const velocityOf = (force: number) => Math.round((force / 9) * 127)
 
 export function buildProject(recipe: Recipe, name = recipe.name): Project {
@@ -154,7 +180,25 @@ export function buildProject(recipe: Recipe, name = recipe.name): Project {
     return pattern
   })
 
-  const project: Project = {
+  const [reverb, delay] = createReturns() as [MixerChannel, MixerChannel]
+  const groups = (recipe.groups ?? []).map(({ tracks: members, effects = [], ...group }) => ({
+    members,
+    channel: createChannel('group', { ...group, effects: effects.map(effectOf) }),
+  }))
+  const inserts = tracks.map(({ slot, track }) => {
+    const spec = recipe.tracks[slot]!
+    return createChannel('insert', {
+      id: track.channelId,
+      effects: (spec.effects ?? []).map(effectOf),
+      output: groups.find((g) => g.members.includes(slot))?.channel.id ?? null,
+      sends: {
+        ...(spec.reverb !== undefined && { [reverb.id]: spec.reverb }),
+        ...(spec.delay !== undefined && { [delay.id]: spec.delay }),
+      },
+    })
+  })
+
+  let project: Project = {
     schemaVersion: SCHEMA_VERSION,
     id: newId(),
     name,
@@ -166,7 +210,12 @@ export function buildProject(recipe: Recipe, name = recipe.name): Project {
     tracks: tracks.map((t) => t.track),
     patterns,
     arrangement: createArrangement(),
-    master: { gainDb: 0 },
+    mixer: [...inserts, ...groups.map((g) => g.channel), reverb, delay],
+    master: { gainDb: 0, effects: [] },
+  }
+  const channelOf = (slot: string) => tracks.find((t) => t.slot === slot)!.track.channelId
+  for (const [slot, { duck }] of Object.entries(recipe.tracks)) {
+    if (duck) project = duckUnder(project, channelOf(slot), channelOf(duck))
   }
   return recipe.song ? arrange(project, recipe.song) : project
 }

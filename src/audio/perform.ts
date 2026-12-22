@@ -28,8 +28,9 @@ export function performSong(
 ): void {
   const tickSeconds = secondsPerTick(project.bpm)
   graph.playClips(
-    collectAudio(project, from, to).map(({ clip, offset, into }) => ({
+    collectAudio(project, from, to).map(({ clip, channelId, offset, into }) => ({
       clip,
+      channelId,
       at: time + offset * tickSeconds,
       into: into * tickSeconds,
     })),

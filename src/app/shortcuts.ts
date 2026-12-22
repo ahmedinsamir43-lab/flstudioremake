@@ -26,6 +26,7 @@ import {
   shiftOctave,
   toggleStrip,
 } from './keyboard'
+import { nudgeLevel, selectNextChannel } from './mixerActions'
 import { strikeTrack } from './playing'
 import {
   copyNotes,
@@ -195,6 +196,22 @@ function songKey(event: KeyboardEvent, command: boolean): boolean {
   return true
 }
 
+/** Keys of the mixer. Returns whether the key meant something here. */
+function mixerKey(event: KeyboardEvent, command: boolean): boolean {
+  if (command || event.altKey || !leavesArrows(event.target)) return false
+  switch (event.key) {
+    case 'ArrowLeft':
+    case 'ArrowRight':
+      selectNextChannel(event.key === 'ArrowRight' ? 1 : -1)
+      return true
+    case 'ArrowUp':
+    case 'ArrowDown':
+      nudgeLevel((event.key === 'ArrowUp' ? 1 : -1) * (event.shiftKey ? 3 : 0.5))
+      return true
+  }
+  return false
+}
+
 export function useShortcuts(): void {
   useEffect(() => {
     /** What to do when a key that plays something goes up. */
@@ -255,6 +272,11 @@ export function useShortcuts(): void {
         return
       }
       if (view === 'song' && project && songKey(event, command)) {
+        event.preventDefault()
+        return
+      }
+
+      if (view === 'mixer' && project && mixerKey(event, command)) {
         event.preventDefault()
         return
       }

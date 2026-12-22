@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { Limiter } from '../../src/audio/worklets/limiter'
+import { CEILING_DB, Limiter } from '../../src/audio/worklets/limiter'
 
 const RATE = 44100
-const CEILING = 0.966
+const CEILING = 10 ** (CEILING_DB / 20)
 
 /** Runs a mono signal through in worklet-sized blocks. */
 function run(input: Float32Array, limiter = new Limiter(RATE)): Float32Array {

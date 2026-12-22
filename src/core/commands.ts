@@ -1,4 +1,5 @@
 import { newId } from './id'
+import { copyEffects, dropUnused, ensureChannel, findChannel } from './mixer'
 import { rootNear } from './music'
 import {
   NAME_MAX,
@@ -132,7 +133,7 @@ export const defaultPitch = (sound: SoundRef, key: MusicalKey) =>
 
 // Project
 
-type ProjectSettings = Pick<Project, 'name' | 'bpm' | 'timeSignature' | 'key' | 'swing' | 'master'>
+type ProjectSettings = Pick<Project, 'name' | 'bpm' | 'timeSignature' | 'key' | 'swing'>
 
 export const updateProject = (project: Project, patch: Partial<ProjectSettings>): Project => {
   const next = { ...project, ...patch }
@@ -181,6 +182,7 @@ export function createTrack(sound: SoundRef, name = sound.name): Track {
     color: sound.color,
     instrument: createInstrument(sound),
     channel: { gainDb: 0, pan: 0, mute: false, solo: false },
+    channelId: newId(),
     chokeGroup: null,
   }
 }
@@ -190,12 +192,13 @@ export function addTrack(project: Project, track: Track): Project {
     track.name,
     project.tracks.map((t) => t.name),
   )
-  return { ...project, tracks: [...project.tracks, { ...track, name }] }
+  return ensureChannel({ ...project, tracks: [...project.tracks, { ...track, name }] }, track.channelId)
 }
 
 export function removeTrack(project: Project, trackId: string): Project {
-  if (!findTrack(project, trackId)) return project
-  return {
+  const track = findTrack(project, trackId)
+  if (!track) return project
+  const next = {
     ...project,
     tracks: project.tracks.filter((t) => t.id !== trackId),
     patterns: project.patterns.map((pattern) => {
@@ -207,9 +210,10 @@ export function removeTrack(project: Project, trackId: string): Project {
       return { ...pattern, lanes, divisions }
     }),
   }
+  return dropUnused(next, track.channelId)
 }
 
-/** Puts a copy with all its steps right below the original. */
+/** Puts a copy with all its steps and effects right below the original. */
 export function duplicateTrack(
   project: Project,
   trackId: string,
@@ -220,6 +224,7 @@ export function duplicateTrack(
   const track: Track = {
     ...source,
     id: newId(),
+    channelId: newId(),
     name: uniqueName(
       source.name,
       project.tracks.map((t) => t.name),
@@ -236,7 +241,11 @@ export function duplicateTrack(
       divisions: division ? { ...pattern.divisions, [track.id]: division } : pattern.divisions,
     }
   })
-  return { project: { ...project, tracks: project.tracks.toSpliced(index + 1, 0, track), patterns }, track }
+  const next = { ...project, tracks: project.tracks.toSpliced(index + 1, 0, track), patterns }
+  const channel = findChannel(project, source.channelId)
+  if (!channel) return { project: ensureChannel(next, track.channelId), track }
+  const copy = { ...channel, id: track.channelId, name: null, effects: copyEffects(channel.effects) }
+  return { project: { ...next, mixer: [...project.mixer, copy] }, track }
 }
 
 /** Moves a track to a new place in the list. The order is also the number keys'. */

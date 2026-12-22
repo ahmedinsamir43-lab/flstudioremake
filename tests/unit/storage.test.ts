@@ -103,6 +103,8 @@ describe('parseProject', () => {
     const old = JSON.parse(JSON.stringify(project))
     old.schemaVersion = 1
     delete old.arrangement
+    delete old.mixer
+    old.master = { gainDb: 0 }
     for (const pattern of old.patterns) {
       delete pattern.color
       delete pattern.divisions
@@ -114,13 +116,18 @@ describe('parseProject', () => {
     for (const track of old.tracks) {
       track.instrument.soundId = 'factory.kick.anvil'
       delete track.color
+      delete track.channelId
       delete track.instrument.gate
     }
     expect(JSON.stringify(old)).not.toMatch(/chance|color|gate/)
     const opened = parseProject(old)
     expect(opened.patterns).toEqual(project.patterns)
     expect(opened.tracks).toEqual([
-      { ...project.tracks[0], instrument: { ...project.tracks[0]!.instrument, soundId: 'factory.kick.anvil' } },
+      {
+        ...project.tracks[0],
+        channelId: `mix-${project.tracks[0]!.id}`,
+        instrument: { ...project.tracks[0]!.instrument, soundId: 'factory.kick.anvil' },
+      },
     ])
   })
 

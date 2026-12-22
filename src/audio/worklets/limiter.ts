@@ -1,3 +1,11 @@
+/** What the master is limited to. */
+export const CEILING_DB = -0.3
+export const RELEASE = 0.08
+/** Seconds by which everything is late. */
+export const LOOK_AHEAD = 0.003
+
+export const lookAheadSamples = (sampleRate: number) => Math.max(1, Math.round(sampleRate * LOOK_AHEAD))
+
 /**
  * Look-ahead peak limiter for a stereo bus.
  *
@@ -15,7 +23,9 @@
 export class Limiter {
   /** Delay in samples that the look-ahead costs. */
   readonly latency: number
-  private readonly release: number
+  private ceiling = 1
+  private release = 0
+  private readonly current: [number, number] = [NaN, NaN]
   private readonly left: Float32Array
   private readonly right: Float32Array
   private position = 0
@@ -31,15 +41,10 @@ export class Limiter {
   private readonly averaged: Float64Array
   private sum: number
 
-  constructor(
-    sampleRate: number,
-    private readonly ceiling = 0.966, // -0.3 dBFS
-    lookAheadSeconds = 0.003,
-    releaseSeconds = 0.08,
-  ) {
-    const length = Math.max(1, Math.round(sampleRate * lookAheadSeconds))
+  constructor(private readonly sampleRate: number) {
+    const length = lookAheadSamples(sampleRate)
     this.latency = length
-    this.release = 1 - Math.exp(-1 / (sampleRate * releaseSeconds))
+    this.set(CEILING_DB, RELEASE)
     this.left = new Float32Array(length)
     this.right = new Float32Array(length)
     this.queueGain = new Float64Array(length + 1)
@@ -48,12 +53,22 @@ export class Limiter {
     this.sum = length
   }
 
+  /** The ceiling in decibels and the way back up in seconds. */
+  set(ceilingDb: number, release: number): void {
+    if (this.current[0] === ceilingDb && this.current[1] === release) return
+    this.current[0] = ceilingDb
+    this.current[1] = release
+    this.ceiling = 10 ** (ceilingDb / 20)
+    this.release = 1 - Math.exp(-1 / (this.sampleRate * release))
+  }
+
   /** Reads and writes blocks of the same length. In and out may be the same arrays. */
   process(
     inLeft: Float32Array,
     inRight: Float32Array,
     outLeft: Float32Array,
     outRight: Float32Array,
+    reduction?: Float32Array,
   ): void {
     const { latency, ceiling, queueGain, queueTime } = this
     const capacity = latency + 1
@@ -91,6 +106,7 @@ export class Limiter {
       this.right[at] = r
       outLeft[i] = delayedLeft * gain
       outRight[i] = delayedRight * gain
+      if (reduction) reduction[i] = gain
       this.position = (at + 1) % latency
     }
   }

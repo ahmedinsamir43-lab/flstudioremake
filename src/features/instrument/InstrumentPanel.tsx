@@ -1,6 +1,7 @@
 import type { Instrument, Track } from '../../core/schema'
 import { findSound } from '../../library/catalog'
 import { BassPanel } from './BassPanel'
+import { ChannelSection } from './ChannelSection'
 import { LevelKnob, PanKnob } from './knobs'
 import { PanelSection } from './PanelSection'
 import { SamplerPanel } from './SamplerPanel'
@@ -39,6 +40,7 @@ export function InstrumentPanel({ track }: { track: Track }) {
       ) : (
         <SamplerPanel track={track} sampler={instrument} />
       )}
+      <ChannelSection track={track} />
     </>
   )
 }

@@ -31,8 +31,7 @@ export function Workspace() {
   useEffect(() => () => followView('beat'), [])
   if (!project) return null
 
-  const active = VIEWS.find((v) => v.id === view)
-  const Stage = active?.ready ? active.component : null
+  const Stage = VIEWS.find((v) => v.id === view)?.component
 
   return (
     <div

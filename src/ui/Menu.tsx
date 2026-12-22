@@ -4,6 +4,8 @@ import { cx } from './cx'
 export interface MenuItem {
   label: string
   shortcut?: string
+  /** For the hint line, if the label does not say it all. */
+  hint?: string
   danger?: boolean
   disabled?: boolean
   onSelect: () => void
@@ -72,12 +74,14 @@ export function Menu({ items, trigger, align = 'start', footer }: Props) {
         }}
         className="fixed inset-auto m-0 min-w-48 rounded-lg border border-line-strong bg-raised p-1 text-ink shadow-[0_8px_24px_rgb(0_0_0/0.3)] open:animate-rise"
       >
-        {items.map((item) => (
+        {/* Only while it is open, there may be a menu on each of a hundred strips. */}
+        {open && items.map((item) => (
           <button
             key={item.label}
             type="button"
             role="menuitem"
             disabled={item.disabled}
+            data-hint={item.hint}
             onClick={() => {
               list.current?.hidePopover()
               item.onSelect()

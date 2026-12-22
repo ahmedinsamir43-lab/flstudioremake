@@ -61,6 +61,12 @@ const SONG: readonly Shortcut[] = [
   [['B', 'V', 'C'], 'Draw, select with a frame, or cut'],
 ]
 
+const MIXER: readonly Shortcut[] = [
+  [['←', '→'], 'Choose the previous or next channel'],
+  [['↑', '↓'], 'Louder or quieter, more with Shift'],
+  [['1', '…', '9'], 'Play a track to hear its channel'],
+]
+
 /** Everything the keyboard can do, on one page. */
 export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   const labels = useKeyLabels()
@@ -86,6 +92,7 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
           <Group title="Piano roll, notes" shortcuts={NOTES} />
           <Group title="Beat" shortcuts={BEAT} />
           <Group title="Arrangement" shortcuts={SONG} />
+          <Group title="Mixer" shortcuts={MIXER} />
         </div>
       </div>
     </Dialog>

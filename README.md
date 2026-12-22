@@ -1,8 +1,8 @@
 # BEATFORGE
 
-Eine Musikproduktionsumgebung im Browser. Beats Schritt für Schritt bauen, Melodien und Akkorde in der Piano Roll schreiben, eigene Samples schneiden, daraus einen ganzen Song bauen, sofort hören, speichern, weiterarbeiten.
+Eine Musikproduktionsumgebung im Browser. Beats Schritt für Schritt bauen, Melodien und Akkorde in der Piano Roll schreiben, eigene Samples schneiden, daraus einen ganzen Song bauen, ihn mit Effekten mischen, sofort hören, speichern, weiterarbeiten.
 
-Aktueller Stand: **Phase 5** von 8. Was schon geht und was noch kommt, steht in [ROADMAP.md](ROADMAP.md).
+Aktueller Stand: **Phase 6** von 8. Was schon geht und was noch kommt, steht in [ROADMAP.md](ROADMAP.md).
 
 ## Als Web-App öffnen
 
@@ -103,6 +103,23 @@ Oben auf **Arrangement** wechseln. Hier liegen Patterns und Aufnahmen als Clips 
 - **Springen:** Klick auf die Taktzahlen, auch während der Wiedergabe.
 
 **Pattern** und **Song** oben neben Play stellen sich nach der Ansicht. Was gerade läuft, läuft weiter, wenn du die Ansicht wechselst. Beide Demos auf der Startseite sind fertige Songs zum Auseinandernehmen.
+
+## Mischen
+
+Oben auf **Mixer** wechseln. Jede Spur hat hier einen Kanal in ihrer Farbe: Effekte, Sends, Panorama, Mute, Solo, Fader und Pegel. Rechts neben den Kanälen steht der Master, durch den alles geht.
+
+- **Effekt einsetzen:** im Kanal auf **+** klicken und einen auswählen, am besten während der Beat läuft. Rechts öffnen sich seine Regler, ein Bild davon, was er tut, und fertige Einstellungen zum Anfangen.
+- **Vergleichen:** Die Lampe vor dem Effekt schaltet ihn aus und wieder ein.
+- **Reihenfolge ändern:** einen Effekt rechts an seinem Namen ziehen.
+- **Equalizer:** die Punkte in der Kurve ziehen. Das Mausrad über einem Punkt macht ihn schmaler oder breiter, Doppelklick setzt ihn zurück. Dahinter ist zu sehen, was gerade klingt.
+- **Hall und Echo für mehrere Spuren:** Die kleinen Regler **Reverb** und **Delay** schicken einen Teil des Kanals an einen gemeinsamen Raum. Ein Klick auf den Namen schaltet das ein. Weitere Rückwege legt **Return** an.
+- **Zusammenfassen:** Unten am Kanal lässt sich der Ausgang auf eine Gruppe legen, zum Beispiel alle Drums. **Group** legt eine neue an. Ihr Fader und ihre Effekte gelten für alle darin.
+- **Platz für die Kick:** im Kompressor das Preset **Duck under the kick** nehmen und bei **Acts on** die Kick wählen. Der Kanal weicht dann bei jedem Schlag zurück.
+- **Einen Kanal teilen:** In der Piano Roll steht rechts unter **Mixer**, durch welchen Kanal die Spur geht.
+- **Aufnahmen aus dem Arrangement** haben je Zeile einen eigenen Kanal.
+- **Tastatur:** `←` `→` wählt einen Kanal, `↑` `↓` macht ihn lauter oder leiser, mit Umschalt in größeren Schritten.
+
+Doppelklick stellt jeden Regler und Fader auf seinen Ausgangswert.
 
 ## Melodien und Akkorde
 

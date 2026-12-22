@@ -1,6 +1,6 @@
 import { Volume2 } from 'lucide-react'
-import { updateProject } from '../../core/commands'
 import { formatDb } from '../../core/gain'
+import { updateMaster } from '../../core/mixer'
 import { GAIN_MAX_DB, GAIN_MIN_DB, type Project } from '../../core/schema'
 import { edit } from '../../state/projectStore'
 import { Fader } from '../../ui/controls'
@@ -22,7 +22,7 @@ export function MasterOutput({ project }: { project: Project }) {
           max={GAIN_MAX_DB}
           step={0.5}
           onChange={(gainDb) =>
-            edit('master volume', (p) => updateProject(p, { master: { gainDb } }), 'master')
+            edit('master volume', (p) => updateMaster(p, { gainDb }), 'master')
           }
         />
       </label>

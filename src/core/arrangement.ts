@@ -1,5 +1,6 @@
 import { duplicatePattern, findPattern, uniqueName } from './commands'
 import { newId } from './id'
+import { dropUnused, fitRowChannels } from './mixer'
 import {
   ROWS_MAX,
   type Arrangement,
@@ -48,6 +49,7 @@ export const createRow = (name: string): Row => ({
   id: newId(),
   name,
   groupId: null,
+  channelId: null,
   mute: false,
   solo: false,
 })
@@ -81,13 +83,13 @@ function tidy(project: Project): Project {
 /** Takes its clips along. The last row stays, an arrangement always has somewhere to put things. */
 export function removeRow(project: Project, rowId: string): Project {
   const { rows, clips } = project.arrangement
-  if (rows.length <= 1 || !rows.some((r) => r.id === rowId)) return project
-  return tidy(
-    change(project, {
-      rows: rows.filter((r) => r.id !== rowId),
-      clips: clips.filter((c) => c.rowId !== rowId),
-    }),
-  )
+  const row = rows.find((r) => r.id === rowId)
+  if (rows.length <= 1 || !row) return project
+  const next = change(project, {
+    rows: rows.filter((r) => r.id !== rowId),
+    clips: clips.filter((c) => c.rowId !== rowId),
+  })
+  return dropUnused(tidy(next), row.channelId)
 }
 
 export const updateRow = (project: Project, rowId: string, patch: Partial<Omit<Row, 'id'>>): Project =>
@@ -278,12 +280,12 @@ export function putClips(project: Project, clips: readonly Clip[]): Project {
     )
     all = [...others, clip]
   }
-  return change(project, { clips: all })
+  return fitRowChannels(change(project, { clips: all }))
 }
 
 export function removeClips(project: Project, ids: ReadonlySet<string>): Project {
   const clips = project.arrangement.clips.filter((c) => !ids.has(c.id))
-  return clips.length === project.arrangement.clips.length ? project : change(project, { clips })
+  return clips.length === project.arrangement.clips.length ? project : fitRowChannels(change(project, { clips }))
 }
 
 const chosen = (project: Project, ids: ReadonlySet<string>) =>

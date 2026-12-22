@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { EFFECT_TYPES, initialParams, specsOf, type Effect, type EffectType } from './effects'
 
 /**
  * The project document. This is the single serialisable description of a song:
@@ -6,7 +7,7 @@ import { z } from 'zod'
  * Nothing in here may depend on the UI, on React or on Web Audio.
  */
 
-export const SCHEMA_VERSION = 5
+export const SCHEMA_VERSION = 6
 
 /** Ticks per quarter note. All musical positions are integers on this grid. */
 export const PPQ = 480
@@ -28,6 +29,9 @@ export const BARS_MAX = 16
 export const ROWS_MAX = 128
 export const CLIPS_MAX = 8192
 export const SECTIONS_MAX = 256
+export const CHANNELS_MAX = 512
+/** In one channel. */
+export const EFFECTS_MAX = 16
 export const GAIN_MIN_DB = -60
 export const GAIN_MAX_DB = 6
 
@@ -209,7 +213,10 @@ export const trackSchema = z.object({
   name,
   color: z.enum(TRACK_COLORS),
   instrument: instrumentSchema,
+  /** How loud the track is before it reaches the mixer. */
   channel: z.object({ gainDb, pan, mute: z.boolean(), solo: z.boolean() }),
+  /** The insert of the mixer it goes through. Several tracks may share one. */
+  channelId: id,
   /** Tracks in one choke group cut each other, like closed and open hi-hat. */
   chokeGroup: z.string().max(32).nullable(),
 })
@@ -253,6 +260,8 @@ export const rowSchema = z.object({
   name,
   /** Rows of one group stand below each other. */
   groupId: id.nullable(),
+  /** The insert its recordings go through. Rows without recordings have none. */
+  channelId: id.nullable(),
   mute: z.boolean(),
   solo: z.boolean(),
 })
@@ -289,6 +298,55 @@ export const arrangementSchema = z.object({
     .nullable(),
 })
 
+/**
+ * The knobs of an effect. One that a file does not know yet gets its initial
+ * value, so an effect can gain knobs without a new version of the format.
+ */
+const paramsSchema = (type: EffectType) =>
+  z.object(
+    Object.fromEntries(
+      Object.entries(specsOf(type)).map(([name, { min, max, unit }]) => {
+        const value = unit === 'choice' || unit === 'switch' ? z.number().int() : z.number()
+        return [name, value.min(min).max(max).default(initialParams(type)[name as never])]
+      }),
+    ),
+  )
+
+const effectVariant = (type: EffectType) =>
+  z.object({
+    id,
+    type: z.literal(type),
+    enabled: z.boolean(),
+    params: paramsSchema(type),
+    ...(type === 'compressor' && { key: id.nullable().default(null) }),
+  })
+
+const [firstEffect, ...otherEffects] = EFFECT_TYPES
+/** Which knobs an effect has is said in effects.ts. This checks files against it. */
+export const effectSchema = z.discriminatedUnion('type', [
+  effectVariant(firstEffect),
+  ...otherEffects.map(effectVariant),
+]) as unknown as z.ZodType<Effect>
+
+const effectsSchema = z.array(effectSchema).max(EFFECTS_MAX)
+
+export const mixerChannelSchema = z.object({
+  id,
+  kind: z.enum(['insert', 'group', 'return']),
+  /** Null takes the name and the colour of what it carries. */
+  name: name.nullable(),
+  color: z.enum(TRACK_COLORS).nullable(),
+  gainDb,
+  pan,
+  mute: z.boolean(),
+  solo: z.boolean(),
+  /** The group it flows into. Null is the master. */
+  output: id.nullable(),
+  /** How much goes to which return, in decibels. Taken behind the fader. */
+  sends: z.record(id, gainDb),
+  effects: effectsSchema,
+})
+
 export const timeSignatureSchema = z.object({
   beats: z.number().int().min(2).max(12),
   unit: z.union([z.literal(4), z.literal(8)]),
@@ -313,7 +371,8 @@ export const projectSchema = z.object({
   tracks: z.array(trackSchema).max(TRACKS_MAX),
   patterns: z.array(patternSchema).min(1).max(PATTERNS_MAX),
   arrangement: arrangementSchema,
-  master: z.object({ gainDb }),
+  mixer: z.array(mixerChannelSchema).max(CHANNELS_MAX),
+  master: z.object({ gainDb, effects: effectsSchema }),
 })
 
 export type Note = z.infer<typeof noteSchema>
@@ -325,6 +384,7 @@ export type Clip = z.infer<typeof clipSchema>
 export type Row = z.infer<typeof rowSchema>
 export type RowGroup = z.infer<typeof rowGroupSchema>
 export type Section = z.infer<typeof sectionSchema>
+export type MixerChannel = z.infer<typeof mixerChannelSchema>
 export type Arrangement = z.infer<typeof arrangementSchema>
 export type Instrument = z.infer<typeof instrumentSchema>
 export type SamplerInstrument = z.infer<typeof samplerSchema>

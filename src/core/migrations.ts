@@ -1,3 +1,4 @@
+import { repairMixer } from './mixer'
 import { projectSchema, SCHEMA_VERSION, type Clip, type Project, type Row } from './schema'
 
 /** A message that can be shown to the user as it is. */
@@ -93,7 +94,80 @@ const migrations: Record<number, (doc: Raw) => Raw> = {
       loop: null,
     },
   }),
+  // The mixer: an insert per track and per row with recordings, and two returns.
+  5: (doc) => {
+    const insert = (id: string) => ({ ...CHANNEL_IN_6, id, kind: 'insert' })
+    const inserts: Raw[] = []
+    const arrangement = isRecord(doc.arrangement) ? doc.arrangement : {}
+    const clips = Array.isArray(arrangement.clips) ? arrangement.clips.filter(isRecord) : []
+    const withAudio = new Set(clips.filter((c) => c.type === 'audio').map((c) => c.rowId))
+    return {
+      ...doc,
+      schemaVersion: 6,
+      tracks: mapRecords(doc.tracks, (track) => {
+        const channelId = `mix-${String(track.id)}`.slice(0, 64)
+        inserts.push(insert(channelId))
+        return { ...track, channelId }
+      }),
+      arrangement: {
+        ...arrangement,
+        rows: mapRecords(arrangement.rows, (row) => {
+          if (!withAudio.has(row.id)) return { ...row, channelId: null }
+          const channelId = `mix-${String(row.id)}`.slice(0, 64)
+          inserts.push(insert(channelId))
+          return { ...row, channelId }
+        }),
+      },
+      mixer: [...inserts, ...RETURNS_IN_6],
+      master: { ...(isRecord(doc.master) ? doc.master : {}), effects: [] },
+    }
+  },
 }
+
+const CHANNEL_IN_6 = {
+  name: null,
+  color: null,
+  gainDb: 0,
+  pan: 0,
+  mute: false,
+  solo: false,
+  output: null,
+  sends: {},
+  effects: [],
+}
+
+const RETURNS_IN_6 = [
+  {
+    ...CHANNEL_IN_6,
+    id: 'return-reverb',
+    kind: 'return',
+    name: 'Reverb',
+    color: 'violet',
+    effects: [
+      {
+        id: 'fx-reverb',
+        type: 'reverb',
+        enabled: true,
+        params: { decay: 2.2, size: 0.6, damp: 7000, predelay: 0.02, lowCut: 180, width: 1, mix: 1 },
+      },
+    ],
+  },
+  {
+    ...CHANNEL_IN_6,
+    id: 'return-delay',
+    kind: 'return',
+    name: 'Delay',
+    color: 'verdigris',
+    effects: [
+      {
+        id: 'fx-delay',
+        type: 'delay',
+        enabled: true,
+        params: { time: 6, free: 0.35, feedback: 0.4, pingPong: 1, lowCut: 200, highCut: 6000, mix: 1 },
+      },
+    ],
+  },
+]
 
 const PATTERN_COLORS_IN_5 = [
   'cobalt',
@@ -151,7 +225,7 @@ export function parseProject(raw: unknown): Project {
 }
 
 /** Leftovers of things that no longer exist would be invisible and undeletable. */
-const dropOrphans = (project: Project): Project => dropLostClips(dropLostNotes(project))
+const dropOrphans = (project: Project): Project => repairMixer(dropLostClips(dropLostNotes(project)))
 
 function dropLostClips(project: Project): Project {
   const { arrangement, patterns } = project

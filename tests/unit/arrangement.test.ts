@@ -229,9 +229,13 @@ describe('audio clips', () => {
 
   it('are found wherever the song starts', () => {
     const { start, clip } = audio()
+    const { channelId } = start.arrangement.rows.find((r) => r.id === clip.rowId)!
+    expect(channelId).not.toBeNull()
     expect(collectAudio(start, 0, BAR)).toEqual([])
-    expect(collectAudio(start, BAR - 60, BAR + 60)).toEqual([{ clip, offset: 60, into: 0 }])
-    expect(collectAudio(start, BAR * 3, BAR * 3 + 60)).toEqual([{ clip, offset: 0, into: BAR * 2 }])
+    expect(collectAudio(start, BAR - 60, BAR + 60)).toEqual([{ clip, channelId, offset: 60, into: 0 }])
+    expect(collectAudio(start, BAR * 3, BAR * 3 + 60)).toEqual([
+      { clip, channelId, offset: 0, into: BAR * 2 },
+    ])
     expect(collectAudio(start, BAR * 5, BAR * 6)).toEqual([])
   })
 })

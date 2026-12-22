@@ -52,6 +52,7 @@ Drei Größen genügen: 12,5 px für Beiwerk, 14 px für Bedienung, 15 px für T
 - **Lampe:** der schmale Streifen vor jeder Spur. Leuchtet er in ihrer Farbe, ist sie zu hören. Ein Klick schaltet sie stumm.
 - **Pattern-Abdruck:** Jedes Projekt und jedes Pattern zeigt sein eigenes Muster im Kleinen, in den Farben der Spuren. Man erkennt einen Beat, bevor man den Namen liest.
 - **Ausgangsstreifen:** Der Pegel ist ein Stahlstreifen, der dort anläuft, wo es laut war.
+- **Bild zum Effekt:** Jeder Effekt zeichnet, was er mit dem Klang tut, in der Farbe seines Kanals: die Kurve des Equalizers, die Echos auf den Zählzeiten, den Raum über die Zeit. Weiß ist der Klang vorher.
 - **Marke:** vier Felder, die von Stroh bis Blau ansteigen.
 
 ## Bedienung
@@ -70,6 +71,8 @@ Eine Geste, mehrere Richtungen, möglichst ohne Werkzeugwechsel:
 In der Bibliothek und bei den Akkorden gilt dasselbe: **einmal drücken hört, doppelklicken benutzt.**
 
 Die Hinweiszeile unten erklärt das Element unter dem Zeiger. Dadurch kommen die Bildschirme ohne Hilfetexte und Tooltips aus. Jedes neue Bedienelement bekommt ein `data-hint`.
+
+Im Mixer gilt für jeden Regler: ziehen ändert, Umschalt macht feiner, Doppelklick setzt zurück. Einmal auf den Namen eines Sends klicken schaltet ihn ein.
 
 Bewegung gibt es nur, wenn sie etwas zeigt: Ein gespielter Schlag blitzt auf, der Playhead läuft mit. Alles andere wechselt in 140 ms.
 

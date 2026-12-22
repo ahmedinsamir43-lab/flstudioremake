@@ -10,7 +10,7 @@ features   Bildschirme und Editoren (React)
 ui         Bausteine ohne Fachwissen: Knob, Button, Menu, Dialog
 state      Zustand der App: Projekt mit Verlauf, Einstellungen, Autosave
 ─────────────────────────────────────────────────────────────
-audio      Wiedergabe: Uhr, Graph, Instrumente, Limiter, Offline-Rendering
+audio      Wiedergabe: Uhr, Graph, Instrumente, Mixer, Effekte, Offline-Rendering
 library    Sounds: Katalog, Suche, Klangerzeugung aus Code
 storage    IndexedDB und Projektdateien
 ─────────────────────────────────────────────────────────────
@@ -26,8 +26,8 @@ Zusammengesteckt wird an genau einer Stelle, in `src/app/services.ts`. Dort beko
 Ein Projekt ist ein JSON-Dokument, definiert als Zod-Schema in `src/core/schema.ts`. Dieselbe Definition liefert die TypeScript-Typen und prüft Dateien beim Öffnen.
 
 ```
-Project   schemaVersion, name, bpm, timeSignature, key, swing, master
-├── tracks[]    color
+Project   schemaVersion, name, bpm, timeSignature, key, swing
+├── tracks[]    color, channelId
 │               instrument sampler { soundId, tune, length, gate, mono, glide, region,
 │                                    loop, reverse, gainDb, fadeIn, fadeOut, envelope }
 │                        | bass808 { soundId, tune, punch, drop, click, drive, tone,
@@ -36,9 +36,16 @@ Project   schemaVersion, name, bpm, timeSignature, key, swing, master
 │                                    envelope, lfo, mono, glide }
 │               channel    { gainDb, pan, mute, solo }
 │               chokeGroup
+├── mixer[]     insert | group | return
+│               name, color      null, wenn sie von den Spuren kommen
+│               gainDb, pan, mute, solo
+│               output           Kanal oder null für den Master
+│               sends { channelId → dB }
+│               effects[] { type, enabled, params, key }
+├── master      gainDb, effects[]
 ├── patterns[]  color, bars, lanes { trackId → Note[] }, divisions { trackId → Raster }
 └── arrangement
-    ├── rows[]      name, groupId, mute, solo
+    ├── rows[]      name, groupId, mute, solo, channelId
     ├── groups[]    name, color, folded, mute, solo
     ├── clips[]     pattern { rowId, start, length, offset, patternId }
     │             | audio   { rowId, start, soundId, whole, offset, seconds,
@@ -94,7 +101,18 @@ Befehle in `src/core/arrangement.ts`, Wiedergabe in `src/core/song.ts`.
 - **Noten enden mit ihrem Clip.** `collectSong` löst die Clips eines Zeitfensters in dieselben Noten auf, die auch `collectNotes` liefert. Uhr und Graph kennen den Unterschied nicht.
 - **Aufnahmen werden abgeglichen statt ausgelöst.** Die Engine vergleicht laufend, welche Clips klingen sollten und welche klingen. Deshalb setzt eine Aufnahme auch nach einem Sprung, nach Mute oder nach einem Schnitt an der richtigen Stelle ein (`src/audio/perform.ts`).
 - **Gruppen** legen nur fest, was zusammen eingeklappt, stumm oder solo ist. Mit Gruppenkanälen im Mixer haben sie nichts zu tun.
+- **Eine Zeile bekommt ihren Mixerkanal mit der ersten Aufnahme.** Patterns bringen die Kanäle ihrer Spuren mit, eine Zeile ohne Aufnahme bräuchte also keinen.
 - **Gezeichnet wird mit DOM,** anders als in der Piano Roll, denn ein Song hat Dutzende Clips, nicht Hunderte Noten. Die Breite eines Ticks steht in einer CSS-Variablen. Zoomen ändert nur sie, React rendert dabei keinen Clip neu.
+
+### Mixer
+
+Modell und Befehle in `src/core/mixer.ts`, die Effekte und ihre Regler in `src/core/effects.ts`.
+
+- **Spuren verweisen auf Kanäle,** mehrere dürfen denselben nehmen. Ein Kanal ohne eigenen Namen heißt und leuchtet wie seine erste Spur. Verliert ein Kanal seine letzte Spur, verschwindet er mit ihr, und Rückgängig holt beide zurück.
+- **Lautstärke gibt es zweimal, mit Absicht.** `track.channel` ist der Pegel des Instruments, wie im Channel Rack von FL Studio, der Fader liegt hinter den Effekten. So lässt sich ein Kompressor härter anfahren, ohne dass das Ergebnis lauter wird.
+- **Kreise gibt es nicht.** `canRoute`, `canSend` und `canDuck` weisen jeden Weg ab, der zu seinem Anfang zurückführt. Kommt eine Datei mit einem Kreis an, trennt `repairMixer` ihn auf.
+- **Solo gilt für Wege, nicht für Kanäle.** `openPaths` sagt für jede Verbindung, ob sie offen ist. Wer eine Gruppe solo hört, hört alle darin, und wer einen Kanal solo hört, hört auch seinen Hall, aber nicht den der anderen.
+- **Ein Effekt ist eine Tabelle.** Name, Einheit, Grenzen, Kurve und Ausgangswert jedes Reglers stehen in `EFFECT_PARAMS`. Daraus entstehen Schema, Bedienfeld und Hinweise. Ein neuer Effekt braucht dort einen Eintrag, eine Funktion in `src/audio/effects/` und ein Bild in `src/features/mixer/EffectPicture.tsx`.
 
 ### MIDI-Dateien
 
@@ -109,7 +127,9 @@ Uhr (Tone.Transport) ── Fenster von je einer 32tel, rund 100 ms im Voraus
    └─ collectNotes(project, pattern, from, to)      reine Funktion, core/sequence.ts
       collectSong(project, from, to)                dasselbe für den Song, core/song.ts
         └─ PlaybackGraph.play(track, note, zeit)    native Web-Audio-Knoten
-             Instrument → Kanal (Gain, Pan) → Master → Limiter → Ausgang
+             Instrument → Pegel der Spur ─┐
+             Aufnahme einer Zeile ────────┴→ Kanalzug → Gruppe → Master → Limiter → Ausgang
+                                                  └─ Sends → Rückweg ─┘
 ```
 
 - **Kein Takt aus React.** Die Uhr läuft aus einem Worker und plant Noten samplegenau auf der Zeit des AudioContext. Kurze Blockaden der Oberfläche sind nicht zu hören. Der Test „notes are scheduled ahead and evenly“ blockiert die Seite absichtlich mehrfach für 40 ms.
@@ -132,6 +152,18 @@ Ein Instrument ist eine Funktion, die für eine Note eine `Voice` baut (`src/aud
 - **Wellenformen beginnen versetzt.** Die eingebauten Oszillatoren starten alle bei null, sieben Kopien ergeben dann einen dumpfen Schlag am Notenanfang. Eigene `PeriodicWave`-Tabellen vermeiden das. Sie entstehen, sobald eine Spur geladen ist, denn jede kostet etwa eine Millisekunde.
 - **Klänge des Synthesizers** sind Einstellungen, keine Aufnahmen (`src/library/patches.ts`). Die Spur bekommt eine Kopie davon und ändert nur diese.
 - **Startet die Wiedergabe mitten in einer langen Note,** sammelt `collectHeld` ein, was dort noch klingt.
+
+### Kanalzüge und Effekte
+
+`MixerGraph` (`src/audio/mixerGraph.ts`) gleicht die Kanalzüge mit dem Projekt ab. Ein Zug ist Eingang → Effekte → Panorama → Fader (`src/audio/strip.ts`).
+
+- **Umbauen ohne Knacksen.** Jeder Effekt sitzt in einem Platz mit einer Überblendung zwischen Original und Effekt. Einsetzen, Ausschalten, Verschieben und Regler, die eine neue Kurve oder einen neuen Raum brauchen, blenden über. Ausgeschaltete Effekte werden danach abgehängt und kosten nichts.
+- **Laufzeitausgleich.** Limiter und Distortion brauchen etwas Vorlauf. Der Mixer rechnet entlang der Wege aus, wer auf wen warten muss, und verzögert die anderen. Mit einem Limiter auf der Kick bleibt der Beat zusammen.
+- **Browser werden gemessen, nicht geraten.** Wie lange ein überabgetasteter `WaveShaperNode` braucht und wie lang eine Rückkopplung mindestens dauert, steht in keiner Spezifikation. `quirks.ts` misst beides beim Start, das Delay zieht es ab. Echos sitzen dadurch auf das Sample genau.
+- **Reverb** ist eine Faltung mit einem berechneten Raum: frühe Reflexionen aus der Größe, dann Rauschen, dessen Höhen schneller ausklingen. Der Zufall ist fest, derselbe Regler ergibt immer denselben Raum, live wie im Export.
+- **Der Kompressor** ist ein eigenes AudioWorklet mit zweitem Eingang für das Sidechain-Signal, weil der eingebaute keinen hat. Beide Seiten werden gemeinsam geregelt. Wie weit er zurücknimmt, kommt als zweiter Ausgang heraus und wird im Bild gezeichnet.
+- **Der Limiter-Effekt** ist derselbe wie am Ausgang, nur mit Reglern.
+- **Presets sind auf Lautheit abgeglichen.** Ein Effekt soll besser klingen und nicht bloß lauter. Gemessen wird das in `tests/e2e/effects.spec.ts`.
 
 ### Limiter
 
@@ -182,24 +214,13 @@ Alle 112 mitgelieferten Sounds entstehen aus eigenem Code: 51 berechnete Samples
 
 ## Oberfläche
 
-`src/features/workspace/views.ts` listet die Editoren der Hauptfläche. Ein neuer Editor ist eine Komponente in dieser Liste. Bibliothek, Transport, Verlauf und Speichern gelten sofort auch für ihn. Geplante Ansichten sind sichtbar, aber gesperrt, und nennen ihre Phase.
+`src/features/workspace/views.ts` listet die Editoren der Hauptfläche. Ein neuer Editor ist eine Komponente in dieser Liste. Bibliothek, Transport, Verlauf und Speichern gelten sofort auch für ihn.
 
 Farben, Schrift und Regeln stehen in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Geplante Erweiterungen des Datenmodells
 
 Diese Strukturen gibt es noch nicht im Code. Sie zeigen, wohin das Modell wächst.
-
-**Mixer (Phase 6).** Aus `track.channel` wird ein Verweis auf eigene Mixerkanäle, mit einer Migration.
-
-```ts
-interface MixerChannel {
-  id: Id; name: string
-  gainDb: number; pan: number; mute: boolean; solo: boolean
-  effects: { id: Id; type: EffectType; enabled: boolean; params: Record<string, number> }[]
-  sends: { channelId: Id; gainDb: number }[]
-}
-```
 
 **Assistent (Phase 8).** Der Assistent liefert kein Audio, sondern eine Liste von Befehlen aus `core/commands.ts` als geprüftes JSON.
 
@@ -240,6 +261,8 @@ Bewusst weggelassen: Router, UI-Bibliothek, Drag-and-drop-Bibliothek. Die drei B
 
 - `tests/unit`: Arrangement und Song-Wiedergabe, Samples beschreiben, stimmen, schneiden und speichern, WAV schreiben, Noten bearbeiten, Akkorde in allen Tonarten, MIDI lesen und schreiben, Tempo und Swing, Raster, Rolls, Zufall, Quantisieren, Kits, Notensammlung über Loopgrenzen, Befehle, Verlauf, Speichern, Dateiformat, Limiter, alle Sounds und Vorlagen.
 - `tests/e2e/audio.spec.ts`: rendert echtes Audio und misst die Samples (Raster, Swing, Rolls, Triolen, Tonhöhe, Notenlänge, Glide, Schnitt, Loop, Umkehrung, Pan, Mute, Solo, Choke, Pegel) und beobachtet die laufende Engine.
+- `tests/e2e/effects.spec.ts`: schickt Testtöne durch echte Kanalzüge und misst, was herauskommt: Frequenzgang gegen die gezeichnete Kurve, Kompression in dB, Echos auf das Sample, Nachhallzeit, Laufzeitausgleich, Sends, Gruppen, Solo, Sidechain.
+- `tests/e2e/mixer.spec.ts`: bedient den Mixer mit Maus und Tastatur und baut Effekte um, während der Beat läuft.
 - `tests/e2e/song.spec.ts`: rendert ganze Songs und prüft, dass jeder Clip auf das Sample genau einsetzt, und beobachtet den laufenden Song samt Loop, Sprung und Mute.
 - `tests/e2e/arrangement.spec.ts`: platziert, zieht, schneidet und gruppiert mit Maus und Tastatur.
 - `tests/e2e/app.spec.ts`: bedient die App wie ein Mensch, einschließlich Neuladen und Projektdatei.
@@ -252,7 +275,7 @@ Bewusst weggelassen: Router, UI-Bibliothek, Drag-and-drop-Bibliothek. Die drei B
 - Web MIDI gibt es in Chrome, Edge und Firefox, nicht in Safari. Dort bleibt die Buchstabentastatur. Mit einem echten Keyboard ist die Eingabe noch nicht geprüft.
 - Aus MIDI-Dateien kommen Noten, Namen, Instrumente, Tempo und Taktart. Tempowechsel, Pitch-Bend und Controller gehen verloren.
 - Wechselt ein Regler die Wellenform oder die Zahl der Kopien, hört man das ab der nächsten Note.
-- Audio-Clips gehen vorerst direkt auf den Master. Eigene Kanäle bekommen ihre Zeilen in Phase 6.
+- Effekte kosten Rechenzeit, am meisten der Hall. Er gehört auf einen Rückweg, den sich viele Kanäle teilen. Auf der langsamen Testmaschine, mit einem Kern, liegt die Grenze bei rund 25 Kanälen mit je drei Effekten.
 - Tempo und Swing gelten für das ganze Projekt, Tempowechsel gibt es nicht.
 - Ein Loop folgt dem Projekttempo nicht von selbst, Time-Stretching fehlt noch. Der Tempofilter findet Loops, die schon passen.
 - Eigene Samples gehören zu diesem Browser. Löscht jemand dessen Websitedaten, sind sie weg. Projektdateien sind das Backup.

@@ -472,7 +472,8 @@ test.describe('live playback', () => {
       Object.assign(window, { starts })
       const original = AudioBufferSourceNode.prototype.start
       AudioBufferSourceNode.prototype.start = function (when = 0, ...rest) {
-        starts.push({ when, lead: when - this.context.currentTime })
+        // The engine also measures the browser in contexts that nobody hears.
+        if (this.context instanceof AudioContext) starts.push({ when, lead: when - this.context.currentTime })
         return original.call(this, when, ...rest)
       }
     })

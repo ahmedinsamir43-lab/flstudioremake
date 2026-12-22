@@ -9,7 +9,7 @@ Jede Phase endet mit einer App, die startet, getestet ist und sich benutzen läs
 | 3 | Piano Roll, Synthesizer, Akkordhilfe, MIDI | **fertig** |
 | 4 | Sound Library mit eigenen Samples, Sample-Editor, 808 | **fertig** |
 | 5 | Arrangement und Song-Modus | **fertig** |
-| 6 | Mixer, Effekte, Automation | als Nächstes |
+| 6 | Mixer, Effekte, Automation | Mixer und Effekte **fertig**, Automation als Nächstes |
 | 7 | Export: WAV, MP3, MIDI, Stems | geplant |
 | 8 | Assistent | geplant |
 
@@ -91,11 +91,13 @@ Automation ist nach Phase 6 gewandert. Als Clip im Arrangement soll sie jeden Re
 
 ## Phase 6: Mixer
 
-- [ ] Mixeransicht mit Kanälen, Gruppen, Sends
-- [ ] Effekte: EQ, Kompressor, Reverb, Delay, Chorus, Distortion, Filter, Limiter
-- [ ] Sidechain für Kick und 808
-- [ ] Presets je Effekt
-- [ ] Audio-Clips laufen über einen eigenen Kanal je Zeile
+- [x] Mixeransicht mit Kanälen, Gruppen und Rückwegen: Fader, Panorama, Mute, Solo, Pegel, Sends, Ausgang
+- [x] Effekte: Equalizer, Kompressor, Reverb, Delay, Chorus, Distortion, Filter, Limiter, Stereobreite
+- [x] Sidechain: Der Kompressor hört auf Wunsch auf einen anderen Kanal, zum Beispiel auf die Kick
+- [x] Presets je Effekt, und zu jedem Effekt ein Bild davon, was er gerade tut
+- [x] Mehrere Spuren können sich einen Kanal teilen
+- [x] Audio-Clips laufen über einen eigenen Kanal je Zeile
+- [x] Laufzeitausgleich, damit Effekte mit Vorausschau nichts verschieben
 - [ ] Automation als Clips für Lautstärke, Panorama und Effektregler
 
 ## Phase 7: Export

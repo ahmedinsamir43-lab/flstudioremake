@@ -1,5 +1,6 @@
 import { createArrangement } from '../../src/core/arrangement'
 import { addTrack, createPattern, createTrack, type SoundRef } from '../../src/core/commands'
+import { createReturns } from '../../src/core/mixer'
 import type { SampleInfo } from '../../src/core/samples'
 import { SCHEMA_VERSION, type Project } from '../../src/core/schema'
 import { setStep } from '../../src/core/steps'
@@ -37,7 +38,8 @@ export function emptyProject(patch: Partial<Project> = {}): Project {
     tracks: [],
     patterns: [createPattern('Pattern 1')],
     arrangement: createArrangement(),
-    master: { gainDb: 0 },
+    mixer: createReturns(),
+    master: { gainDb: 0, effects: [] },
     ...patch,
   }
 }

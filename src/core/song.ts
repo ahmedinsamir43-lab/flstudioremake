@@ -109,6 +109,8 @@ export function collectSongHeld(project: Project, tick: number): ScheduledNote[]
 
 export interface ScheduledAudio {
   clip: AudioClip
+  /** The insert of the mixer that its row goes through. */
+  channelId: string | null
   /** Ticks after the start of the window. */
   offset: number
   /** Ticks of the clip that are over by then. Only a start in the middle has some. */
@@ -116,12 +118,20 @@ export interface ScheduledAudio {
 }
 
 /** All recordings that can be heard in the window [from, to), also those that began earlier. */
-export const collectAudio = (project: Project, from: number, to: number): ScheduledAudio[] =>
-  audibleClips(project).flatMap((clip) =>
-    clip.type === 'audio' && clip.start < to && clipEnd(project, clip) > from
-      ? [{ clip, offset: Math.max(0, clip.start - from), into: Math.max(0, from - clip.start) }]
-      : [],
-  )
+export function collectAudio(project: Project, from: number, to: number): ScheduledAudio[] {
+  const channels = new Map(project.arrangement.rows.map((row) => [row.id, row.channelId]))
+  return audibleClips(project).flatMap((clip) => {
+    if (clip.type !== 'audio' || clip.start >= to || clipEnd(project, clip) <= from) return []
+    return [
+      {
+        clip,
+        channelId: channels.get(clip.rowId) ?? null,
+        offset: Math.max(0, clip.start - from),
+        into: Math.max(0, from - clip.start),
+      },
+    ]
+  })
+}
 
 /** Where a pattern is while the song is at `tick`, or null if it does not play there. */
 export function patternPosition(project: Project, patternId: string, tick: number): number | null {

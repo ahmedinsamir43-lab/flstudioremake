@@ -140,16 +140,13 @@ function ViewTabs({ project, libraryOpen, onLibrary, onDetails }: Props) {
               key={item.id}
               type="button"
               aria-current={active ? 'page' : undefined}
-              aria-disabled={!item.ready}
               data-hint={item.hint}
-              onClick={() => item.ready && openView(item.id)}
+              onClick={() => openView(item.id)}
               className={cx(
                 'relative h-10 px-3 text-sm whitespace-nowrap transition-colors -outline-offset-2',
                 active
                   ? 'font-medium text-ink after:absolute after:inset-x-2.5 after:bottom-0 after:h-[3px] after:rounded-t-xs after:bg-accent'
-                  : item.ready
-                    ? 'text-ink-2 hover:text-ink'
-                    : 'text-ink-3 opacity-60 max-sm:hidden',
+                  : 'text-ink-2 hover:text-ink',
               )}
             >
               {item.label}

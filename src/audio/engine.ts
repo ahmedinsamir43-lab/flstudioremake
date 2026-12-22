@@ -1,4 +1,3 @@
-import { gainToDb } from '../core/gain'
 import { findPattern, findTrack } from '../core/commands'
 import type { Note, Pattern, Project, Track } from '../core/schema'
 import { collectClicks, collectHeld, collectNotes, type ScheduledNote } from '../core/sequence'
@@ -9,6 +8,7 @@ import { click } from '../library/dsp/effects'
 import { Clock } from './clock'
 import { PlaybackGraph } from './graph'
 import type { Voice } from './instruments/voice'
+import { Meter, SILENT, type MeterReading } from './mixerGraph'
 import { canJoin, performSong } from './perform'
 import { SampleBank, samplesOf, type SampleReader } from './sampleBank'
 
@@ -51,12 +51,6 @@ export interface Frame {
   hits: readonly Hit[]
 }
 
-export interface MeterReading {
-  /** Peak since the last reading, in dB full scale. */
-  left: number
-  right: number
-}
-
 /** Where a live hit landed. `absolute` counts through loops. */
 export interface Strike {
   tick: number
@@ -74,6 +68,9 @@ export interface Press {
   release: () => number
 }
 
+/** Below this, nothing worth showing is left. */
+const INAUDIBLE_DB = -66
+
 /** Seconds a plain hit is held, for instruments that care. */
 const TAP = 0.18
 
@@ -87,7 +84,7 @@ interface Rig {
   graph: PlaybackGraph
   clock: Clock
   clicks: { accent: AudioBuffer; normal: AudioBuffer; output: GainNode }
-  meters: [AnalyserNode, AnalyserNode]
+  meter: Meter
 }
 
 /**
@@ -107,8 +104,6 @@ async function resume(ctx: AudioContext): Promise<void> {
   })
   await Promise.race([ctx.resume(), tooLong]).finally(() => clearTimeout(timer))
 }
-
-const SILENT: MeterReading = { left: -Infinity, right: -Infinity }
 
 /**
  * Live playback. Owns the AudioContext, the clock and the transport state, and
@@ -153,8 +148,8 @@ export class AudioEngine {
   private endTimer: ReturnType<typeof setTimeout> | null = null
   private frameRequest = 0
   private awakeUntil = 0
+  private tidiedAt = 0
   private metronomeGain = 0.5
-  private readonly scratch = new Float32Array(2048)
 
   /** Sounds that were reported as missing. Once per project is enough. */
   private readonly missing = new Set<string>()
@@ -208,13 +203,6 @@ export class AudioEngine {
       )
     })
     const graph = await PlaybackGraph.create(ctx, bank)
-    const splitter = new ChannelSplitterNode(ctx, { numberOfOutputs: 2 })
-    graph.output.connect(splitter)
-    const meters = [0, 1].map((channel) => {
-      const analyser = new AnalyserNode(ctx, { fftSize: 2048 })
-      splitter.connect(analyser, channel)
-      return analyser
-    }) as [AnalyserNode, AnalyserNode]
 
     const toBuffer = (data: Float32Array) => {
       const buffer = new AudioBuffer({ length: data.length, sampleRate: ctx.sampleRate })
@@ -235,7 +223,7 @@ export class AudioEngine {
     }
 
     const clock = new Clock(ctx, this.scheduleWindow)
-    this.rig = { ctx, bank, graph, clock, clicks, meters }
+    this.rig = { ctx, bank, graph, clock, clicks, meter: new Meter(graph.output, 2048) }
     // A project may have been opened while the worklet was loading.
     if (this.project) this.apply(this.rig, this.project)
     this.setState({ ready: true })
@@ -649,15 +637,25 @@ export class AudioEngine {
     return () => this.frameListeners.delete(listener)
   }
 
-  readMeter(): MeterReading {
-    if (!this.rig || this.rig.ctx.state !== 'running') return SILENT
-    const [left, right] = this.rig.meters.map((analyser) => {
-      analyser.getFloatTimeDomainData(this.scratch)
-      let peak = 0
-      for (const sample of this.scratch) peak = Math.max(peak, Math.abs(sample))
-      return gainToDb(peak)
-    }) as [number, number]
-    return { left, right }
+  /** The mixer, as long as there is something to hear in it. */
+  private get mixer() {
+    return this.rig?.ctx.state === 'running' ? this.rig.graph.mixer : null
+  }
+
+  /** Level of what leaves the speakers, or of one channel of the mixer. */
+  readMeter(channelId?: string): MeterReading {
+    if (channelId !== undefined) return this.mixer?.readMeter(channelId) ?? SILENT
+    return this.mixer ? this.rig!.meter.read() : SILENT
+  }
+
+  /** Decibels per frequency band behind the effects of a channel. False if there is nothing. */
+  readSpectrum(channelId: string, into: Float32Array<ArrayBuffer>): boolean {
+    return this.mixer?.readSpectrum(channelId, into) ?? false
+  }
+
+  /** By how many decibels a compressor or a limiter turns down right now. */
+  readReduction(channelId: string, effectId: string): number {
+    return this.mixer?.readReduction(channelId, effectId) ?? 0
   }
 
   get info(): { sampleRate: number; latencyMs: number } | null {
@@ -706,6 +704,13 @@ export class AudioEngine {
       hits,
     }
     for (const listener of this.frameListeners) listener(frame)
+    if (now - this.tidiedAt > 1000) {
+      this.tidiedAt = now
+      rig?.graph.mixer.tidy()
+      // Echoes and rooms go on after everything has stopped, and so do the meters.
+      const { left, right } = this.readMeter()
+      if (Math.max(left, right) > INAUDIBLE_DB) this.keepAwake(3)
+    }
     if (playing || this.upcomingHits.length || now < this.awakeUntil) this.runFrames()
   }
 }

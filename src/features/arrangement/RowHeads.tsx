@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronRight, Ellipsis } from 'lucide-react'
 import { memo, type PointerEvent } from 'react'
+import { openInMixer } from '../../app/mixerActions'
 import { selectedRowIds } from '../../app/songActions'
 import {
   groupRows,
@@ -120,7 +121,7 @@ interface RowHeadProps {
 
 export const RowHead = memo(function RowHead(props: RowHeadProps) {
   const { row, group, groups, index, count, top, height, selected, silent } = props
-  const { id, name, mute, solo } = row
+  const { id, name, mute, solo, channelId } = row
   const switches: SwitchesProps = {
     name,
     mute,
@@ -159,6 +160,10 @@ export const RowHead = memo(function RowHead(props: RowHeadProps) {
       </div>
       <Menu
         items={[
+          // Only recordings go through the channel of a row. Patterns bring those of their tracks.
+          ...(channelId
+            ? [{ label: 'Open in the mixer', onSelect: () => openInMixer(channelId) }]
+            : []),
           {
             label: 'Move up',
             disabled: index === 0,
