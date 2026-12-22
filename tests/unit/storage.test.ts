@@ -1,10 +1,13 @@
 import 'fake-indexeddb/auto'
+import { openDB } from 'idb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setStep, updateProject } from '../../src/core/commands'
+import { updateProject } from '../../src/core/commands'
+import { setStep } from '../../src/core/steps'
 import { parseProject, ProjectFormatError } from '../../src/core/migrations'
+import { setDivision } from '../../src/core/steps'
 import { startAutosave } from '../../src/state/autosave'
 import { closeProject, edit, openProject, redo, undo, useProject } from '../../src/state/projectStore'
-import { openDatabase } from '../../src/storage/database'
+import { once, openDatabase } from '../../src/storage/database'
 import { deserializeProject, projectFileName, serializeProject } from '../../src/storage/projectFile'
 import { LocalProjectRepository } from '../../src/storage/projectRepository'
 import { drumProject, emptyProject } from './helpers'
@@ -32,10 +35,34 @@ describe('parseProject', () => {
     expect(() => parseProject(raw)).toThrow(ProjectFormatError)
   })
 
-  it('drops notes of tracks that are gone', () => {
-    const { project } = drumProject([0])
-    const parsed = parseProject({ ...project, tracks: [] })
-    expect(parsed.patterns[0]!.lanes).toEqual({})
+  it('drops notes and grids of tracks that are gone', () => {
+    const { project, patternId, trackId } = drumProject([0])
+    const parsed = parseProject({ ...setDivision(project, patternId, trackId, '1/32'), tracks: [] })
+    expect(parsed.patterns[0]).toMatchObject({ lanes: {}, divisions: {} })
+  })
+
+  it('opens a project from version 1 and keeps every note', () => {
+    const { project } = drumProject([0, 5])
+    // What the first release wrote: no rolls, no chance, no grids.
+    const old = JSON.parse(JSON.stringify(project))
+    old.schemaVersion = 1
+    for (const pattern of old.patterns) {
+      delete pattern.divisions
+      for (const note of Object.values<Record<string, unknown>[]>(pattern.lanes).flat()) {
+        delete note.repeat
+        delete note.chance
+      }
+    }
+    expect(JSON.stringify(old)).not.toContain('chance')
+    expect(parseProject(old)).toEqual(project)
+  })
+
+  it('does not trip over a damaged project from version 1', () => {
+    for (const patterns of [undefined, [null], [{ lanes: null }], [{ lanes: { a: [3] } }]]) {
+      expect(() => parseProject({ ...emptyProject(), schemaVersion: 1, patterns })).toThrow(
+        ProjectFormatError,
+      )
+    }
   })
 })
 
@@ -77,6 +104,26 @@ describe('LocalProjectRepository', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     expect((await repository.list()).map((e) => e.project.id)).toEqual(['good'])
     log.mockRestore()
+  })
+})
+
+describe('database', () => {
+  it('gains the kits without losing projects from the first release', async () => {
+    const name = `test-${++dbCount}`
+    const old = await openDB(name, 1, {
+      upgrade(db) {
+        db.createObjectStore('projects', { keyPath: 'id' }).createIndex('updatedAt', 'updatedAt')
+      },
+    })
+    await old.put('projects', { id: 'p1', updatedAt: 1, doc: emptyProject(), session: SESSION })
+    old.close()
+
+    const open = once(() => openDatabase(name))
+    const projects = new LocalProjectRepository(open)
+    const kits = new LocalProjectRepository(open, 'kits')
+    await kits.save(emptyProject({ id: 'k1' }), SESSION)
+    expect((await projects.list()).map((e) => e.project.id)).toEqual(['p1'])
+    expect((await kits.list()).map((e) => e.project.id)).toEqual(['k1'])
   })
 })
 

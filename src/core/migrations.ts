@@ -7,11 +7,32 @@ export class ProjectFormatError extends Error {
 
 type Raw = Record<string, unknown>
 
-/** migrations[n] lifts a document from version n to n + 1. Never edit old ones. */
-const migrations: Record<number, (doc: Raw) => Raw> = {}
-
 const isRecord = (value: unknown): value is Raw =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const mapRecords = (value: unknown, fn: (item: Raw) => Raw): unknown =>
+  Array.isArray(value) ? value.map((item: unknown) => (isRecord(item) ? fn(item) : item)) : value
+
+/** migrations[n] lifts a document from version n to n + 1. Never edit old ones. */
+const migrations: Record<number, (doc: Raw) => Raw> = {
+  // Rolls, chance and a grid per lane.
+  1: (doc) => ({
+    ...doc,
+    schemaVersion: 2,
+    patterns: mapRecords(doc.patterns, (pattern) => ({
+      ...pattern,
+      divisions: {},
+      lanes: isRecord(pattern.lanes)
+        ? Object.fromEntries(
+            Object.entries(pattern.lanes).map(([trackId, notes]) => [
+              trackId,
+              mapRecords(notes, (note) => ({ ...note, repeat: 1, chance: 100 })),
+            ]),
+          )
+        : pattern.lanes,
+    })),
+  }),
+}
 
 /** Turns untrusted data (a file, an old database entry) into a valid project. */
 export function parseProject(raw: unknown): Project {
@@ -38,13 +59,18 @@ export function parseProject(raw: unknown): Project {
 /** Notes of tracks that no longer exist would be invisible and undeletable. */
 function dropOrphans(project: Project): Project {
   const known = new Set(project.tracks.map((t) => t.id))
-  const isClean = project.patterns.every((p) => Object.keys(p.lanes).every((k) => known.has(k)))
+  const isClean = project.patterns.every((p) =>
+    [p.lanes, p.divisions].every((entries) => Object.keys(entries).every((k) => known.has(k))),
+  )
   if (isClean) return project
   return {
     ...project,
     patterns: project.patterns.map((pattern) => ({
       ...pattern,
       lanes: Object.fromEntries(Object.entries(pattern.lanes).filter(([k]) => known.has(k))),
+      divisions: Object.fromEntries(
+        Object.entries(pattern.divisions).filter(([k]) => known.has(k)),
+      ),
     })),
   }
 }

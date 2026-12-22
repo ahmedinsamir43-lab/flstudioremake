@@ -1,6 +1,6 @@
 import { parseProject } from '../core/migrations'
 import type { Project } from '../core/schema'
-import { openDatabase, type Database, type ProjectSession } from './database'
+import { once, type Database, type ProjectSession, type ProjectStoreName } from './database'
 
 export interface StoredProject {
   project: Project
@@ -19,20 +19,17 @@ export interface ProjectRepository {
 }
 
 export class LocalProjectRepository implements ProjectRepository {
-  private db: Promise<Database> | null = null
+  private readonly connect
 
-  constructor(private readonly open: () => Promise<Database> = () => openDatabase()) {}
-
-  private connect(): Promise<Database> {
-    this.db ??= this.open().catch((error: unknown) => {
-      this.db = null
-      throw error
-    })
-    return this.db
+  constructor(
+    open: () => Promise<Database>,
+    private readonly store: ProjectStoreName = 'projects',
+  ) {
+    this.connect = once(open)
   }
 
   async list(): Promise<StoredProject[]> {
-    const records = await (await this.connect()).getAllFromIndex('projects', 'updatedAt')
+    const records = await (await this.connect()).getAllFromIndex(this.store, 'updatedAt')
     return records.reverse().flatMap(({ doc, session, updatedAt }) => {
       try {
         return [{ project: parseProject(doc), session, updatedAt }]
@@ -45,7 +42,7 @@ export class LocalProjectRepository implements ProjectRepository {
   }
 
   async get(id: string): Promise<StoredProject | null> {
-    const record = await (await this.connect()).get('projects', id)
+    const record = await (await this.connect()).get(this.store, id)
     if (!record) return null
     return {
       project: parseProject(record.doc),
@@ -62,10 +59,10 @@ export class LocalProjectRepository implements ProjectRepository {
 
   async restore({ project, session, updatedAt }: StoredProject): Promise<void> {
     const db = await this.connect()
-    await db.put('projects', { id: project.id, doc: project, session, updatedAt })
+    await db.put(this.store, { id: project.id, doc: project, session, updatedAt })
   }
 
   async remove(id: string): Promise<void> {
-    await (await this.connect()).delete('projects', id)
+    await (await this.connect()).delete(this.store, id)
   }
 }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { updateChannel } from '../../src/core/commands'
 import type { Project } from '../../src/core/schema'
-import { collectClicks, collectNotes, isAudible } from '../../src/core/sequence'
+import { collectClicks, collectNotes, isAudible, playsInPass } from '../../src/core/sequence'
+import { setDivision, setStep, updateStep } from '../../src/core/steps'
 import { drumProject } from './helpers'
 
 /** Absolute ticks of everything that sounds, collected window by window. */
@@ -48,9 +49,74 @@ describe('collectNotes', () => {
     const { project } = drumProject([0])
     const pattern = project.patterns[0]!
     const [lane] = Object.keys(pattern.lanes)
-    const hidden = { id: 'x', start: 2400, duration: 120, pitch: 60, velocity: 100 }
-    pattern.lanes[lane!]!.push(hidden)
+    const [note] = pattern.lanes[lane!]!
+    pattern.lanes[lane!]!.push({ ...note!, id: 'x', start: 2400 })
     expect(play(project, 1920, 60)).toEqual([0])
+  })
+})
+
+describe('rolls', () => {
+  it('splits the length of a note evenly', () => {
+    const { project, patternId, trackId } = drumProject([4])
+    const rolled = updateStep(project, patternId, trackId, 4, { repeat: 3 })
+    expect(play(rolled, 1920, 60)).toEqual([480, 520, 560])
+    const parts = collectNotes(rolled, rolled.patterns[0]!, 0, 1920).map((e) => e.part)
+    expect(parts).toEqual([0, 1, 2])
+  })
+
+  it.each([1, 7, 60, 1920])('are complete across the loop with windows of %d ticks', (size) => {
+    const { project, patternId, trackId } = drumProject([15])
+    let late = updateStep(project, patternId, trackId, 15, { repeat: 4, shift: 48 })
+    late = { ...late, swing: 66 }
+    const expected = play(late, 1920 * 2, 1920 * 2)
+    expect(expected).toHaveLength(7) // The last hit of the second pass is outside.
+    const actual = play(late, 1920 * 2, size)
+    actual.forEach((tick, i) => expect(tick).toBeCloseTo(expected[i]!, 6))
+    expect(actual).toHaveLength(7)
+  })
+})
+
+describe('triplets', () => {
+  it('ignore the swing that the other lanes follow', () => {
+    const { project, patternId, trackId } = drumProject([], { swing: 66 })
+    let next = setDivision(project, patternId, trackId, '1/8T')
+    for (const cell of [0, 1, 2, 3]) {
+      next = setStep(next, patternId, trackId, cell, { velocity: 100, pitch: 60 })
+    }
+    expect(play(next, 1920, 60)).toEqual([0, 160, 320, 480])
+  })
+})
+
+describe('chance', () => {
+  const pass = (id: string, chance: number, passes = 2000) =>
+    Array.from({ length: passes }, (_, i) => playsInPass({ id, chance }, i))
+
+  it.each([10, 35, 50, 90])('plays %d percent of the time', (chance) => {
+    for (const id of ['a', 'b7', 'n3kQ']) {
+      const share = pass(id, chance).filter(Boolean).length / 20
+      expect(Math.abs(share - chance)).toBeLessThan(4)
+    }
+  })
+
+  it('always plays at 100 and is the same every time it is asked', () => {
+    expect(pass('a', 100).every(Boolean)).toBe(true)
+    expect(pass('a', 50)).toEqual(pass('a', 50))
+    expect(pass('a', 50)).not.toEqual(pass('b', 50))
+  })
+
+  it('is not a simple alternation', () => {
+    const plays = pass('a', 50)
+    const changes = plays.filter((p, i) => i > 0 && p !== plays[i - 1]).length
+    expect(Math.abs(changes / 2000 - 0.5)).toBeLessThan(0.05)
+  })
+
+  it('decides once for a whole roll', () => {
+    const { project, patternId, trackId } = drumProject([0])
+    const maybe = updateStep(project, patternId, trackId, 0, { repeat: 4, chance: 50 })
+    for (let bar = 0; bar < 40; bar++) {
+      const hits = collectNotes(maybe, maybe.patterns[0]!, bar * 1920, (bar + 1) * 1920)
+      expect([0, 4]).toContain(hits.length)
+    }
   })
 })
 

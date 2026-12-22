@@ -9,7 +9,7 @@ import { removeSwing } from '../../core/timing'
  * renders nothing.
  *
  * Inside `root`, `[data-playhead]` is moved over the column of the current step
- * as given by the cells of `[data-ruler]`, and pads are found by `[data-note]`.
+ * as given by the cells of `[data-ruler]`, and hits are found by `[data-note]`, a roll part by part.
  */
 export function usePlayhead(root: RefObject<HTMLElement | null>, swing: number, follow = false) {
   useEffect(() => {
@@ -22,8 +22,9 @@ export function usePlayhead(root: RefObject<HTMLElement | null>, swing: number, 
 
       for (const hit of hits) {
         if (!hit.noteId) continue
-        const fill = container.querySelector(`[data-note="${hit.noteId}"] .pad-fill`)
-        fill?.animate([{ background: 'var(--flash)' }, { background: 'var(--heat)' }], {
+        const fill = container.querySelectorAll(`[data-note="${hit.noteId}"]`)[hit.part]
+        fill?.animate([{ opacity: 1 }, { opacity: 0 }], {
+          pseudoElement: '::after',
           duration: 260,
           easing: 'ease-out',
         })

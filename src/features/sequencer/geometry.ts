@@ -6,45 +6,50 @@ export const HEAD_WIDTH = 236
 
 /** Smallest useful pad. Below that the grid scrolls sideways. */
 const MIN_PAD = 22
+/** Pads of finer grids may be narrower, as long as a finger or pointer still hits them. */
+const MIN_FINE_PAD = 13
+const GAP = 3
+const BEAT_GAP = 10
+const BAR_GAP = 16
 
+/**
+ * The columns of a pattern. One column is one beat, and each lane divides its
+ * beats on its own. That keeps beats in line, no matter how a lane counts.
+ */
 export interface Grid {
+  /** Length of the pattern in 16ths. */
   steps: number
+  /** 16ths per beat and per bar. */
   pulse: number
   bar: number
-  /** Value for grid-template-columns. Shared by every row, so columns line up. */
+  pulses: number
+  /** Value for grid-template-columns, shared by the ruler and every lane. */
   template: string
   minWidth: number
 }
 
-export function gridFor(pattern: Pattern, ts: TimeSignature, minPad = MIN_PAD): Grid {
+/** `finest` is the highest number of cells any lane has in a beat. */
+export function gridFor(pattern: Pattern, ts: TimeSignature, finest = 0, minPad = MIN_PAD): Grid {
   const steps = patternSteps(pattern, ts)
   const pulse = stepsPerPulse(ts)
   const bar = stepsPerBar(ts)
+  const pulses = steps / pulse
+  const minBeat = Math.max(
+    pulse * (minPad + GAP) - GAP,
+    finest > pulse ? finest * (MIN_FINE_PAD + GAP) - GAP : 0,
+  )
   const columns: string[] = []
   let gaps = 0
-  for (let step = 0; step < steps; step++) {
-    if (step > 0 && step % pulse === 0) {
-      const gap = step % bar === 0 ? 10 : 4
+  for (let beat = 0; beat < pulses; beat++) {
+    if (beat > 0) {
+      const gap = (beat * pulse) % bar === 0 ? BAR_GAP : BEAT_GAP
       columns.push(`${gap}px`)
-      gaps += gap + 3
+      gaps += gap
     }
-    columns.push(`minmax(${minPad}px, 1fr)`)
+    columns.push(`minmax(${minBeat}px, 1fr)`)
   }
-  return {
-    steps,
-    pulse,
-    bar,
-    template: columns.join(' '),
-    minWidth: steps * (minPad + 3) + gaps,
-  }
+  return { steps, pulse, bar, pulses, template: columns.join(' '), minWidth: pulses * minBeat + gaps }
 }
-
-/** Column of a step, counting the spacer columns between beats. */
-export const columnOf = (step: number, grid: Grid) => step + Math.floor(step / grid.pulse) + 1
-
-/** Every other beat is a shade darker, which is what lets the eye count to 16. */
-export const isAltPulse = (step: number, grid: Grid) =>
-  Math.floor((step % grid.bar) / grid.pulse) % 2 === 1
 
 export interface Cell {
   step: number

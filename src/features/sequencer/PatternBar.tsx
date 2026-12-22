@@ -38,7 +38,8 @@ export function PatternBar({ project, pattern }: { project: Project; pattern: Pa
               )}
             >
               <PatternPrint
-                project={project}
+                tracks={project.tracks}
+                timeSignature={project.timeSignature}
                 pattern={item}
                 className="h-7 w-12 shrink-0 rounded-xs bg-well"
               />

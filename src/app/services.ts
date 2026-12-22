@@ -3,6 +3,7 @@ import { startAutosave } from '../state/autosave'
 import { useProject } from '../state/projectStore'
 import { useSettings } from '../state/settingsStore'
 import { showToast } from '../state/toastStore'
+import { once, openDatabase } from '../storage/database'
 import { LocalProjectRepository, type ProjectRepository } from '../storage/projectRepository'
 
 /**
@@ -17,7 +18,9 @@ export const engine = new AudioEngine({
   },
 })
 
-export const repository: ProjectRepository = new LocalProjectRepository()
+const connect = once(() => openDatabase())
+export const repository: ProjectRepository = new LocalProjectRepository(connect)
+export const kitRepository: ProjectRepository = new LocalProjectRepository(connect, 'kits')
 
 export const autosave = startAutosave(repository, (error) => {
   console.error('Autosave failed', error)

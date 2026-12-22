@@ -21,6 +21,8 @@ Definiert sind sie als Variablen in `src/styles.css`, je einmal für Tag und Nac
 - Kraft steht nie nur in der Farbe: Die Füllhöhe des Felds zeigt sie auch, und Screenreader hören die Zahl.
 - Text erreicht auf jeder Fläche mindestens 4,5 zu 1.
 - Keine Verläufe zwischen Farbtönen, kein Leuchten, keine bunten Schatten.
+- Was keine Kraft ist, bekommt auch keine Farbe: Roll, Chance und Timing sind im Editor grau, mit der Zahl daneben.
+- Im Feld zeigt sich alles an der Form. Ein Roll ist in Streifen geschnitten, ein Schlag neben dem Raster sitzt versetzt, ein ungewisser Schlag ist nur schraffiert.
 
 ## Schrift
 
@@ -47,6 +49,7 @@ Eine Geste, mehrere Richtungen, ohne Werkzeugwechsel:
 - Klick setzt oder löscht.
 - Halten und hoch oder runter ziehen formt die Kraft.
 - Halten und seitlich ziehen malt oder löscht.
+- Umschalt setzt einen Akzent, Alt einen Roll.
 
 Die Hinweiszeile unten erklärt das Element unter dem Zeiger. Dadurch kommen die Bildschirme ohne Hilfetexte und Tooltips aus. Jedes neue Bedienelement bekommt ein `data-hint`.
 
@@ -59,4 +62,5 @@ Rückgängig statt Rückfrage: Löschen passiert sofort und lässt sich zurückh
 1. Farbe nur für Kraft oder Pegel. Spuren und Clips bekommen keine eigenen Farben, sie zeigen ihren Abdruck.
 2. Jede Ansicht hat einen Gegenstand, der Platz und Farbe bekommt. Der Rest tritt zurück.
 3. Was noch nicht funktioniert, ist gesperrt und sagt, wann es kommt.
-4. Beschriftungen in der Oberfläche sind englisch, kurz und ohne Ausrufezeichen.
+4. Zählzeiten stehen in allen Spuren exakt untereinander, egal welches Raster eine Spur hat.
+5. Beschriftungen in der Oberfläche sind englisch, kurz und ohne Ausrufezeichen.

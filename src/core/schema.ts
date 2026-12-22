@@ -6,7 +6,7 @@ import { z } from 'zod'
  * Nothing in here may depend on the UI, on React or on Web Audio.
  */
 
-export const SCHEMA_VERSION = 1
+export const SCHEMA_VERSION = 2
 
 /** Ticks per quarter note. All musical positions are integers on this grid. */
 export const PPQ = 480
@@ -16,6 +16,9 @@ export const BPM_MIN = 40
 export const BPM_MAX = 240
 export const SWING_MIN = 50
 export const SWING_MAX = 75
+export const REPEAT_MAX = 8
+/** Percent. */
+export const CHANCE_MAX = 100
 export const GAIN_MIN_DB = -60
 export const GAIN_MAX_DB = 6
 
@@ -29,6 +32,9 @@ export const SCALE_IDS = [
   'majorPentatonic',
   'minorPentatonic',
 ] as const
+
+/** Grids a lane can have. T is for triplets: three in the time of two. */
+export const DIVISIONS = ['1/16', '1/32', '1/8T', '1/16T'] as const
 
 const id = z.string().min(1).max(64)
 const name = z.string().trim().min(1).max(80)
@@ -46,6 +52,10 @@ export const noteSchema = z.object({
   /** MIDI note number. Drums sit on the root pitch of their sound. */
   pitch: z.number().int().min(0).max(127),
   velocity: z.number().int().min(1).max(127),
+  /** Hits that share the duration evenly. 1 is a plain note, more is a roll. */
+  repeat: z.number().int().min(1).max(REPEAT_MAX),
+  /** Percent of the passes through the pattern in which the note plays. */
+  chance: z.number().int().min(1).max(CHANCE_MAX),
 })
 
 export const patternSchema = z.object({
@@ -54,6 +64,8 @@ export const patternSchema = z.object({
   bars: z.number().int().min(1).max(16),
   /** Notes per track id. A track without an entry is silent in this pattern. */
   lanes: z.record(id, z.array(noteSchema)),
+  /** Grid per track id. Without an entry it is 16ths. */
+  divisions: z.record(id, z.enum(DIVISIONS)),
 })
 
 /** Plays one library sound per note. More instrument types join this union. */
@@ -106,6 +118,7 @@ export const projectSchema = z.object({
 })
 
 export type Note = z.infer<typeof noteSchema>
+export type Division = (typeof DIVISIONS)[number]
 export type Pattern = z.infer<typeof patternSchema>
 export type Instrument = z.infer<typeof instrumentSchema>
 export type Track = z.infer<typeof trackSchema>

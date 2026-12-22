@@ -1,5 +1,6 @@
-import { addTrack, createPattern, createTrack, setStep, type SoundRef } from '../../src/core/commands'
+import { addTrack, createPattern, createTrack, type SoundRef } from '../../src/core/commands'
 import { SCHEMA_VERSION, type Project } from '../../src/core/schema'
+import { setStep } from '../../src/core/steps'
 
 export const drum = (id = 'kick'): SoundRef => ({ id, name: id, rootPitch: 60, pitched: false })
 export const bass = (id = '808'): SoundRef => ({ id, name: id, rootPitch: 36, pitched: true })

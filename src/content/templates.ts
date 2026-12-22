@@ -2,6 +2,8 @@ import type { Recipe, RecipeTrack } from './recipe'
 
 const HATS = { chokeGroup: 'hats' }
 
+const STANDARD_SLOTS = new Set(['kick', 'snare', 'clap', 'hat', 'open', 'perc', 'bass'])
+
 /** The seven tracks every beat starts from. */
 const kit = (
   sounds: { kick: string; snare: string; clap: string; hat: string; open: string; perc: string; bass: string },
@@ -15,6 +17,10 @@ const kit = (
   perc: { name: 'Percussion', sound: `factory.${sounds.perc}`, gainDb: gains.perc ?? -7, pan: -0.25 },
   bass: { name: sounds.bass.startsWith('808') ? '808' : 'Bass', sound: `factory.${sounds.bass}`, gainDb: gains.bass ?? -5 },
 })
+
+/** Only the tracks every beat starts from, without the melody of a template. */
+export const kitTracks = (tracks: Recipe['tracks']): Recipe['tracks'] =>
+  Object.fromEntries(Object.entries(tracks).filter(([slot]) => STANDARD_SLOTS.has(slot)))
 
 export const emptyRecipe: Recipe = {
   id: 'empty',
@@ -38,7 +44,7 @@ export const templates: readonly Recipe[] = [
   {
     id: 'trap',
     name: 'Trap',
-    hint: 'Half-time snare, 808 under every kick',
+    hint: 'Half-time snare, rolling hats, 808 under every kick',
     bpm: 140,
     key: { root: 9, scale: 'harmonicMinor' },
     tracks: {
@@ -61,9 +67,9 @@ export const templates: readonly Recipe[] = [
           kick: '9... ..7. ..8. .... 9..7 .... ..8. .5..',
           snare: '.... .... 9... .... .... .... 9... ...4',
           clap: '.... .... 8... .... .... .... 8... ....',
-          hat: '7.5. 7.5. 7.5. 7465 7.5. 7.75 7.5. 7357',
+          hat: "7.5. 7.5. 7.5'. 7.5. 7.5. 7.57' 7.5. 7''.6'8'",
           open: '.... .... .... .... .... ..6. .... ....',
-          perc: '...4 .... ..4. .... .... ..4. .... .3..',
+          perc: '...4 .... ..4?. .... .... ..4. .... .3?..',
           bass: [
             [0, 0, 9],
             [6, 0, 7],

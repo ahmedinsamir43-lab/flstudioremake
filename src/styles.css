@@ -171,9 +171,22 @@
 }
 @utility pad-fill {
   position: absolute;
-  inset-inline: 0;
+  left: 0;
   bottom: 0;
+  width: 100%;
   background: var(--heat);
+  /* May not play this time round, so it is only hatched in. */
+  &[data-maybe] {
+    background: repeating-linear-gradient(-45deg, var(--heat) 0 2px, transparent 2px 5px);
+  }
+  /* Lights up when the hit sounds, see usePlayhead. */
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--flash);
+    opacity: 0;
+  }
 }
 
 /* Native range, dressed as a fader with a milled cap. */

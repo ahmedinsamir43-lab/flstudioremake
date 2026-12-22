@@ -1,5 +1,6 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
-import { createProject, isOn, pad } from './helpers'
+import { createProject, isOn, pad, saved, setLane } from './helpers'
 
 /**
  * These tests listen. The first group renders through the real graph with an
@@ -10,12 +11,13 @@ import { createProject, isOn, pad } from './helpers'
 interface Spec {
   bpm?: number
   swing?: number
-  tracks: { sound: string; hits: string; pan?: number; mute?: boolean; solo?: boolean; choke?: string; gainDb?: number }[]
+  bars?: number
+  tracks: { sound: string; grid?: string; hits: string; pan?: number; mute?: boolean; solo?: boolean; choke?: string; gainDb?: number }[]
 }
 
 /** Renders one bar and returns loud onsets in seconds, and levels per side. */
-const render = (page: Page, spec: Spec) =>
-  page.evaluate(async (spec) => {
+const render = (page: Page, spec: Spec, shift = 0) =>
+  page.evaluate(async ({ spec, shift }) => {
     const load = (path: string) => import(/* @vite-ignore */ path)
     const { renderPattern } = await load('/src/audio/renderOffline.ts')
     const { buildProject } = await load('/src/content/recipe.ts')
@@ -25,7 +27,8 @@ const render = (page: Page, spec: Spec) =>
         { name: `t${i}`, sound: t.sound, pan: t.pan, chokeGroup: t.choke, gainDb: t.gainDb },
       ]),
     )
-    const parts = Object.fromEntries(spec.tracks.map((t, i) => [`t${i}`, t.hits]))
+    const parts = Object.fromEntries(spec.tracks.map((t, i) => [`t${i}`, { grid: t.grid ?? '1/16', steps: t.hits }]),
+    )
     const project = buildProject({
       id: 'test',
       name: 'test',
@@ -34,12 +37,15 @@ const render = (page: Page, spec: Spec) =>
       swing: spec.swing,
       key: { root: 0, scale: 'minor' },
       tracks,
-      patterns: [{ name: 'p', bars: 1, parts }],
+      patterns: [{ name: 'p', bars: spec.bars ?? 1, parts }],
     })
     spec.tracks.forEach((t, i) => {
       project.tracks[i].channel.mute = t.mute ?? false
       project.tracks[i].channel.solo = t.solo ?? false
     })
+    for (const notes of Object.values<{ start: number }[]>(project.patterns[0].lanes)) {
+      for (const note of notes) note.start += shift
+    }
     const buffer: AudioBuffer = await renderPattern(project, project.patterns[0], { tail: 1 })
     const left = buffer.getChannelData(0)
     const right = buffer.getChannelData(1)
@@ -67,7 +73,7 @@ const render = (page: Page, spec: Spec) =>
       after: energy(0.27, 0.35),
       duration: buffer.duration,
     }
-  }, spec)
+  }, { spec, shift })
 
 test.describe('rendered audio', () => {
   test.beforeEach(({ page }) => page.goto('/'))
@@ -87,6 +93,30 @@ test.describe('rendered audio', () => {
     const { onsets } = await render(page, { swing: 75, tracks: [{ sound: NAIL, hits: '99..99..........' }] })
     expect(onsets[1]! - onsets[0]!).toBeCloseTo(0.1875, 3)
     expect(onsets[2]! - onsets[0]!).toBeCloseTo(0.5, 3)
+  })
+
+  test('rolls divide a step evenly', async ({ page }) => {
+    const { onsets } = await render(page, { bpm: 60, tracks: [{ sound: NAIL, hits: "9'...9''......9'''..." }] })
+    // A step is a quarter of a second at 60 BPM.
+    const expected = [0, 0.125, 1, 1.0833, 1.1667, 2.75, 2.8125, 2.875, 2.9375]
+    expect(onsets).toHaveLength(expected.length)
+    onsets.forEach((t, i) => expect(Math.abs(t - onsets[0]! - expected[i]!)).toBeLessThan(0.0005))
+  })
+
+  test('triplets divide a beat by three and ignore the swing', async ({ page }) => {
+    const tracks = [{ sound: NAIL, grid: '1/8T', hits: '999 9.. ... ...' }]
+    const { onsets } = await render(page, { swing: 70, tracks })
+    const expected = [0, 1 / 6, 2 / 6, 0.5]
+    expect(onsets).toHaveLength(4)
+    onsets.forEach((t, i) => expect(Math.abs(t - onsets[0]! - expected[i]!)).toBeLessThan(0.0002))
+  })
+
+  test('a hit off the grid sounds off the grid', async ({ page }) => {
+    const tracks = [{ sound: NAIL, hits: '9...............' }]
+    const [on] = (await render(page, { tracks })).onsets
+    const [late] = (await render(page, { tracks }, 24)).onsets
+    // 24 of 480 ticks a beat, at half a second a beat.
+    expect(late! - on!).toBeCloseTo(0.025, 3)
   })
 
   test('mute, solo and pan reach the signal', async ({ page }) => {
@@ -132,6 +162,66 @@ test.describe('rendered audio', () => {
     expect(Math.max(left, right)).toBeGreaterThan(0.5)
     expect(Math.max(left, right)).toBeLessThanOrEqual(0.967)
   })
+})
+
+test('a beat with rolls and chance sounds the same after a reload', async ({ page }) => {
+  /** Takes what the app has open, renders four passes and returns the peak of every 5 ms. */
+  const listen = async () => {
+    await page.getByRole('button', { name: 'File', exact: true }).click()
+    const download = page.waitForEvent('download')
+    await page.getByRole('menuitem', { name: 'Save to a file' }).click()
+    const file = await readFile(await (await download).path(), 'utf8')
+    return page.evaluate(async (file) => {
+      const load = (path: string) => import(/* @vite-ignore */ path)
+      const { renderPattern } = await load('/src/audio/renderOffline.ts')
+      const { deserializeProject } = await load('/src/storage/projectFile.ts')
+      const project = deserializeProject(file)
+      const buffer: AudioBuffer = await renderPattern(project, project.patterns[0], { loops: 4 })
+      const data = buffer.getChannelData(0)
+      const block = buffer.sampleRate / 200
+      return Array.from({ length: Math.floor(data.length / block) }, (_, i) =>
+        data.subarray(i * block, (i + 1) * block).reduce((max, v) => Math.max(max, Math.abs(v)), 0),
+      )
+    }, file)
+  }
+  // Not bit by bit, because browsers add up their nodes in any order.
+  const difference = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.abs(v - b[i]!)))
+  await createProject(page, 'Trap', 'Same again')
+  const before = await listen()
+  await pad(page, 'Closed Hi-Hat', 16).click({ modifiers: ['Alt'] })
+  await page.getByRole('button', { name: 'Chance', exact: true }).click()
+  await setLane(page, 1, 0.5)
+  await saved(page)
+  const edited = await listen()
+  expect(difference(before, edited)).toBeGreaterThan(0.05)
+  await page.reload()
+  await expect(pad(page, 'Closed Hi-Hat', 16)).toHaveAccessibleName(/roll of 2$/)
+  expect(difference(edited, await listen())).toBeLessThan(0.0001)
+})
+
+test('the clock runs in browsers whose audio listener has no parameters', async ({ page }) => {
+  // Like Firefox, where Tone.js refuses to start without some help.
+  await page.addInitScript(() => {
+    for (const name of Object.getOwnPropertyNames(AudioListener.prototype)) {
+      if (/[XYZ]$/.test(name)) delete AudioListener.prototype[name as keyof AudioListener]
+    }
+  })
+  await createProject(page, 'Empty', 'Like Firefox')
+  expect(await page.evaluate(() => 'positionX' in new AudioContext().listener)).toBe(false)
+  await page.keyboard.press('Space')
+  await expect(page.locator('[data-position]')).not.toHaveText('1.1.1')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('a missing output device is reported instead of nothing happening', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(AudioContext.prototype, 'state', { get: () => 'suspended' })
+    AudioContext.prototype.resume = () => new Promise(() => {})
+  })
+  await createProject(page, 'Empty', 'No device')
+  await page.keyboard.press('Space')
+  await expect(page.getByRole('alert')).toContainText('Audio could not be started')
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
 })
 
 interface Start {
@@ -263,6 +353,40 @@ test.describe('live playback', () => {
     const step = Number(await lit.getAttribute('data-step'))
     expect(step).toBeGreaterThan(0)
     expect(step).toBeLessThan(10)
+  })
+
+  test('a roll plays all its hits in time, live as well', async ({ page }) => {
+    await createProject(page, 'Empty', 'Live roll')
+    for (let i = 0; i < 2; i++) await pad(page, 'Closed Hi-Hat', 5).click({ modifiers: ['Alt'] })
+    await page.waitForTimeout(300)
+    await starts(page)
+    await page.keyboard.press('Space')
+    await expect(page.locator('[data-position]')).not.toHaveText('1.1.1')
+    // The second beat comes after half a second, the loop starts over after two.
+    await page.waitForTimeout(900)
+    await page.keyboard.press('Space')
+    const events = await starts(page)
+    expect(events).toHaveLength(3)
+    // A third of a 16th at 120 BPM.
+    for (const i of [1, 2]) expect(events[i]!.when - events[i - 1]!.when).toBeCloseTo(0.125 / 3, 4)
+  })
+
+  test('hits are recorded as played when the settings say so', async ({ page }) => {
+    await createProject(page, 'Empty', 'Free')
+    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.getByRole('button', { name: 'As played' }).click()
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('r')
+    await expect(page.getByRole('button', { name: 'Record' })).toHaveAttribute('aria-pressed', 'true')
+    // Three hits, so that one of them is off the grid for sure.
+    for (const wait of [210, 260, 290]) {
+      await page.waitForTimeout(wait)
+      await page.keyboard.press('2')
+    }
+    await page.keyboard.press('Space')
+    await expect(page.getByRole('button', { name: 'Quantize' })).toBeVisible()
+    await page.keyboard.press('q')
+    await expect(page.getByRole('button', { name: 'Quantize' })).toHaveCount(0)
   })
 
   test('there is one transport for the whole app', async ({ page }) => {

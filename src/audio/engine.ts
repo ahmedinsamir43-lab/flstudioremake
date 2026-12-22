@@ -1,6 +1,6 @@
 import { gainToDb } from '../core/gain'
 import { findPattern, findTrack } from '../core/commands'
-import type { Pattern, Project } from '../core/schema'
+import type { Note, Pattern, Project } from '../core/schema'
 import { collectClicks, collectNotes } from '../core/sequence'
 import { patternTicks, secondsPerTick } from '../core/timing'
 import { click } from '../library/dsp/effects'
@@ -16,6 +16,8 @@ export interface TransportState {
   recording: boolean
   loop: boolean
   metronome: boolean
+  /** The audio system is up. It starts with the first sound. */
+  ready: boolean
 }
 
 /** A note that becomes audible in this frame. */
@@ -23,6 +25,8 @@ export interface Hit {
   trackId: string
   noteId: string
   velocity: number
+  /** Which hit of a roll this is, 0 for a plain note. */
+  part: number
 }
 
 export interface Frame {
@@ -44,6 +48,9 @@ export interface Strike {
   absolute: number
 }
 
+/** What a hand plays: a single hit, or a roll that takes `duration` ticks. */
+export type HandHit = Pick<Note, 'pitch' | 'velocity'> & Partial<Pick<Note, 'repeat' | 'duration'>>
+
 export interface EngineEvents {
   onError?: (message: string, detail?: unknown) => void
 }
@@ -55,6 +62,15 @@ interface Rig {
   clock: Clock
   clicks: { accent: AudioBuffer; normal: AudioBuffer; output: GainNode }
   meters: [AnalyserNode, AnalyserNode]
+}
+
+/** Without an output device some browsers wait here forever, without an error. */
+async function resume(ctx: AudioContext): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const tooLong = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('The audio context did not start in time')), 3000)
+  })
+  await Promise.race([ctx.resume(), tooLong]).finally(() => clearTimeout(timer))
 }
 
 const SILENT: MeterReading = { left: -Infinity, right: -Infinity }
@@ -76,6 +92,7 @@ export class AudioEngine {
     recording: false,
     loop: true,
     metronome: false,
+    ready: false,
   }
   private readonly listeners = new Set<() => void>()
   private readonly frameListeners = new Set<(frame: Frame) => void>()
@@ -86,7 +103,8 @@ export class AudioEngine {
   /** Counts stops, so that a start still waiting for its sounds can be called off. */
   private stops = 0
   private upcomingHits: (Hit & { time: number })[] = []
-  private readonly skipped = new Set<string>()
+  /** Notes that were just played by hand, and the tick they should not repeat. */
+  private readonly skipped = new Map<string, number>()
   /** With loop off, playback ends with the pass that contains this tick. */
   private lastPassFrom = 0
   private endTimer: ReturnType<typeof setTimeout> | null = null
@@ -120,7 +138,7 @@ export class AudioEngine {
   async unlock(): Promise<boolean> {
     try {
       const rig = this.rig ?? (await (this.starting ??= this.createRig()))
-      if (rig.ctx.state !== 'running') await rig.ctx.resume()
+      if (rig.ctx.state !== 'running') await resume(rig.ctx)
       return true
     } catch (error) {
       this.starting = null
@@ -165,6 +183,7 @@ export class AudioEngine {
     this.rig = { ctx, bank, graph, clock, clicks, meters }
     // A project may have been opened while the worklet was loading.
     if (this.project) this.apply(this.rig, this.project)
+    this.setState({ ready: true })
     return this.rig
   }
 
@@ -275,8 +294,8 @@ export class AudioEngine {
         return
       }
     }
-    for (const { track, note, offset } of collectNotes(project, pattern, from, to)) {
-      if (this.skipped.delete(note.id)) continue
+    for (const { track, note, offset, part } of collectNotes(project, pattern, from, to)) {
+      if (part === 0 && this.takeSkip(note.id, from + offset)) continue
       const at = time + offset * tickSeconds
       if (!rig.graph.play(track, note, at)) continue
       this.upcomingHits.push({
@@ -284,6 +303,7 @@ export class AudioEngine {
         trackId: track.id,
         noteId: note.id,
         velocity: note.velocity,
+        part,
       })
     }
     if (this.state.metronome) {
@@ -319,7 +339,7 @@ export class AudioEngine {
   // Playing by hand
 
   /** Plays a track right now. Returns the musical position while running. */
-  strike(trackId: string, pitch: number, velocity: number): Strike | null {
+  strike(trackId: string, hit: HandHit): Strike | null {
     const { rig, project } = this
     const track = project && findTrack(project, trackId)
     if (!track) return null
@@ -327,14 +347,19 @@ export class AudioEngine {
     if (!rig?.bank.peek(soundId)) {
       // The very first hit has to wait for the audio system and its sound.
       void this.unlock().then(async (ok) => {
-        if (ok && (await this.rig?.bank.load(soundId))) this.strike(trackId, pitch, velocity)
+        if (ok && (await this.rig?.bank.load(soundId))) this.strike(trackId, hit)
       })
       return null
     }
     const now = rig.ctx.currentTime
     if (rig.ctx.state !== 'running') void rig.ctx.resume()
-    if (rig.graph.play(track, { pitch, velocity }, now)) {
-      this.upcomingHits.push({ time: now, trackId, noteId: '', velocity })
+    const { velocity, repeat = 1, duration = 0 } = hit
+    const spacing = (duration / repeat) * secondsPerTick(project.bpm)
+    for (let part = 0; part < repeat; part++) {
+      const time = now + part * spacing
+      if (rig.graph.play(track, hit, time)) {
+        this.upcomingHits.push({ time, trackId, noteId: '', velocity, part })
+      }
     }
     this.keepAwake(2)
     if (this.state.status !== 'playing') return null
@@ -348,13 +373,31 @@ export class AudioEngine {
    * sound twice: once by hand, once from the pattern. This drops the second one.
    */
   skipOnce(noteId: string, absoluteTick: number): void {
-    if (absoluteTick >= this.scheduledUntil) this.skipped.add(noteId)
+    if (absoluteTick >= this.scheduledUntil) this.skipped.set(noteId, absoluteTick)
+  }
+
+  private takeSkip(noteId: string, tick: number): boolean {
+    const skipped = this.skipped.get(noteId)
+    // The note may have been left out in that pass because of its chance.
+    if (skipped === undefined || tick < skipped - 1) return false
+    this.skipped.delete(noteId)
+    return tick < skipped + 1
   }
 
   async audition(soundId: string): Promise<void> {
     if (!(await this.unlock()) || !this.rig) return
     await this.rig.bank.load(soundId)
     this.rig.graph.audition(soundId, this.rig.ctx.currentTime)
+    this.keepAwake(3)
+  }
+
+  /** Plays sounds one after the other, `gap` seconds apart. */
+  async auditionRow(soundIds: readonly string[], gap: number): Promise<void> {
+    if (!(await this.unlock()) || !this.rig) return
+    const { bank, ctx, graph } = this.rig
+    await bank.loadAll(soundIds)
+    const now = ctx.currentTime
+    soundIds.forEach((soundId, i) => graph.audition(soundId, now + i * gap))
     this.keepAwake(3)
   }
 

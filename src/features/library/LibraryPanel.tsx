@@ -1,7 +1,9 @@
 import { AudioLines, ChevronRight, Search, Star, X } from 'lucide-react'
 import { memo, useDeferredValue, useMemo, useState } from 'react'
 import { addSoundAsTrack, assignSound } from '../../app/actions'
+import { loadKit } from '../../app/kits'
 import { engine } from '../../app/services'
+import type { Kit } from '../../core/kits'
 import { categories, findSound, GROUPS, searchSounds, type GroupId, type Sound } from '../../library/catalog'
 import { peaksOf } from '../../library/peaks'
 import { selectActiveTrack, useProject } from '../../state/projectStore'
@@ -10,18 +12,21 @@ import { Button, IconButton } from '../../ui/Button'
 import { cx } from '../../ui/cx'
 import { Waveform } from '../../ui/Waveform'
 import { startSoundDrag } from './dragSound'
+import { KitList } from './KitList'
 
 const FAVOURITES = 'Favourites'
+const KITS = 'Kits'
 
 /**
  * The sound browser. Inside a project sounds can be put on tracks, on the start
  * screen it is for listening only.
  */
-export function LibraryPanel() {
+export const LibraryPanel = memo(function LibraryPanel() {
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query.trim())
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set(['Kicks']))
   const [currentId, setCurrentId] = useState<string | null>(null)
+  const [kit, setKit] = useState<Kit | null>(null)
   const favourites = useSettings((s) => s.favourites)
   const track = useProject(selectActiveTrack)
   const hasProject = useProject((s) => s.project !== null)
@@ -33,7 +38,14 @@ export function LibraryPanel() {
   const favouriteSounds = favourites.flatMap((id) => findSound(id) ?? [])
   const current = currentId ? findSound(currentId) : undefined
 
+  const listenToKit = (next: Kit) => {
+    setKit(next)
+    setCurrentId(null)
+    const sounds = next.tracks.map((t) => t.instrument.soundId)
+    void engine.auditionRow(sounds.slice(0, 7), 0.2)
+  }
   const listen = (sound: Sound) => {
+    setKit(null)
     setCurrentId(sound.id)
     void engine.audition(sound.id)
   }
@@ -104,6 +116,11 @@ export function LibraryPanel() {
           )
         ) : (
           <>
+            {hasProject && (
+              <Category name={KITS} open={open.has(KITS)} onToggle={toggle}>
+                <KitList currentId={kit?.id ?? null} onListen={listenToKit} onUse={loadKit} />
+              </Category>
+            )}
             {favouriteSounds.length > 0 && (
               <Category
                 name={FAVOURITES}
@@ -137,7 +154,21 @@ export function LibraryPanel() {
       </div>
 
       <div className="shrink-0 border-t border-line p-3">
-        {current ? (
+        {kit && hasProject ? (
+          <>
+            <div className="truncate text-sm font-medium">{kit.name} kit</div>
+            <p className="mt-0.5 truncate text-xs text-ink-3">
+              {kit.tracks.map((t) => findSound(t.instrument.soundId)?.name ?? 'Missing').join(', ')}
+            </p>
+            <Button
+              className="mt-2 w-full"
+              onClick={() => loadKit(kit)}
+              data-hint="Swap the sounds of all tracks, the steps stay"
+            >
+              Use on this beat
+            </Button>
+          </>
+        ) : current ? (
           <>
             <div className="flex items-baseline justify-between gap-2">
               <span className="truncate text-sm font-medium">{current.name}</span>
@@ -177,11 +208,11 @@ export function LibraryPanel() {
       </div>
     </div>
   )
-}
+})
 
 function Category(props: {
   name: string
-  count: number
+  count?: number
   open: boolean
   onToggle: (name: string) => void
   children: React.ReactNode
@@ -192,7 +223,7 @@ function Category(props: {
         type="button"
         aria-expanded={props.open}
         onClick={() => props.onToggle(props.name)}
-        className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-ink transition-colors hover:bg-raised"
+        className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-ink -outline-offset-2 transition-colors hover:bg-raised"
       >
         <ChevronRight
           size={14}

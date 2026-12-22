@@ -7,6 +7,8 @@ export interface Settings {
   /** 0 to 1 */
   metronomeLevel: number
   libraryOpen: boolean
+  /** Recorded hits land on the grid. Off keeps them exactly as played. */
+  quantizeRecording: boolean
   favourites: readonly string[]
 }
 
@@ -16,6 +18,7 @@ const defaults: Settings = {
   theme: 'system',
   metronomeLevel: 0.5,
   libraryOpen: true,
+  quantizeRecording: true,
   favourites: [],
 }
 
@@ -31,6 +34,7 @@ function read(): Settings {
           ? Math.min(1, Math.max(0, saved.metronomeLevel))
           : defaults.metronomeLevel,
       libraryOpen: saved.libraryOpen !== false,
+      quantizeRecording: saved.quantizeRecording !== false,
       favourites: Array.isArray(saved.favourites)
         ? saved.favourites.filter((id): id is string => typeof id === 'string')
         : [],

@@ -10,7 +10,7 @@ export async function createProject(page: Page, template: string, name: string) 
 }
 
 export const pad = (page: Page, track: string, step: number): Locator =>
-  page.getByRole('button', { name: new RegExp(`^${track}, step ${step}(, force \\d+)?$`) })
+  page.getByRole('button', { name: new RegExp(`^${track}, step ${step}(, force .*)?$`) })
 
 export const isOn = (locator: Locator, on: boolean) =>
   expect(locator).toHaveAttribute('aria-pressed', String(on))
@@ -18,6 +18,16 @@ export const isOn = (locator: Locator, on: boolean) =>
 export async function forceOf(locator: Locator): Promise<number> {
   const label = await locator.getAttribute('aria-label')
   return Number(/force (\d+)/.exec(label ?? '')?.[1] ?? 0)
+}
+
+/** Selects a track without leaving the pointer in the way. */
+export const select = (page: Page, track: string) =>
+  page.getByRole('button', { name: `Play ${track}`, exact: true }).click()
+
+/** Presses one step of the lane below the pads, 0 is the bottom and 1 the top. */
+export async function setLane(page: Page, step: number, height: number) {
+  const box = (await page.locator(`[data-lane] [data-step="${step - 1}"]`).boundingBox())!
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height * (1 - height))
 }
 
 export const saved = (page: Page) =>

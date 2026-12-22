@@ -30,16 +30,26 @@ Project   schemaVersion, name, bpm, timeSignature, key, swing, master
 ├── tracks[]    instrument { soundId, tune, length, mono }
 │               channel    { gainDb, pan, mute, solo }
 │               chokeGroup
-└── patterns[]  bars, lanes { trackId → Note[] }
+└── patterns[]  bars, lanes { trackId → Note[] }, divisions { trackId → Raster }
 
-Note      start, duration, pitch (MIDI), velocity (1 bis 127)
+Note      start, duration, pitch (MIDI), velocity (1 bis 127),
+          repeat (Schläge im Roll), chance (Prozent)
 ```
 
-**Eine Note ist eine Note.** Der Step Sequencer speichert keine An/Aus-Felder, er bearbeitet Noten, die auf dem 16tel-Raster liegen. Die Piano Roll bearbeitet später dieselben Noten frei, MIDI-Export und Assistent ebenso. Es gibt nichts zu konvertieren.
+**Eine Note ist eine Note.** Der Step Sequencer speichert keine An/Aus-Felder, er bearbeitet Noten, die auf oder nahe an einem Raster liegen. Die Piano Roll bearbeitet später dieselben Noten frei, MIDI-Export und Assistent ebenso. Es gibt nichts zu konvertieren.
 
 Positionen sind ganze Zahlen mit 480 Ticks pro Viertel. Swing steht im Projekt und wirkt erst beim Abspielen. Die Noten bleiben gerade auf dem Raster, und der Swing lässt sich jederzeit ändern, ohne sie anzufassen.
 
-Änderungen sind reine Funktionen `Project → Project` in `src/core/commands.ts`. Ändert sich nichts, geben sie dasselbe Objekt zurück.
+Änderungen sind reine Funktionen `Project → Project` in `src/core/commands.ts` und, für den Step Sequencer, in `src/core/steps.ts`. Ändert sich nichts, geben sie dasselbe Objekt zurück.
+
+### Raster, Rolls, Zufall, Timing
+
+- **Das Raster gehört zur Spur im Pattern,** nicht zum Projekt (`src/core/grid.ts`). So laufen Triolen über geraden Achteln. Das Raster bestimmt nur, welche Felder zu sehen sind und wo neue Schläge landen. Umschalten verschiebt keine Note. Dafür gibt es Quantize, und das ist ein eigener, umkehrbarer Schritt.
+- **Ein Roll ist eine Note** mit `repeat`. Ihre Dauer wird gleichmäßig geteilt. Stärke, Tonhöhe und Wahrscheinlichkeit gelten für den ganzen Roll, und er lässt sich als Einheit verschieben.
+- **Zufall ist berechnet.** Ob eine Note mit `chance` in einem Durchlauf spielt, folgt aus einem Hash ihrer Kennung und der Nummer des Durchlaufs (`playsInPass`). Ein Beat klingt dadurch nach dem Neuladen gleich, und ein Export enthält, was man gehört hat.
+- **Timing steckt in `start`.** Eine Verschiebung ist keine eigene Angabe, sondern die Position der Note. Der allererste Schlag kann deshalb nur später kommen, nicht früher.
+- **Triolenspuren ignorieren den Swing.** Beides zusammen verschiebt die Triolen gegeneinander und klingt nach einem Fehler.
+- 1/8-Triolen brauchen eine Viertel als Puls. In 6/8, 7/8 und 12/8 ist die Auswahl gesperrt. Wechselt ein Projekt mit solchen Spuren die Taktart, zeigt es sie im Raster 1/16T.
 
 ## Audio-Engine
 
@@ -67,6 +77,8 @@ Tone.js dient nur als Uhr und steckt vollständig in `src/audio/clock.ts`. Stimm
 
 Eine Falle, die Zeit gekostet hat: `Transport.start()` darf nicht vor `Tone.now()` liegen, also nicht vor AudioContext-Zeit plus 100 ms. Ein früherer Start wird ohne Warnung verworfen, mitsamt der ersten Zählzeit.
 
+Eine zweite: Tone.js greift beim Start auf `listener.positionX` zu. Firefox kennt diese Parameter nicht, und die Wiedergabe startete dort gar nicht. `completeListener` in `clock.ts` ergänzt sie als Attrappen, die mit nichts verbunden sind. Ein Test stellt den Fall in Chromium nach.
+
 ## Zustand und Verlauf
 
 `src/state/projectStore.ts` hält das offene Projekt und den Verlauf aus unveränderlichen Ständen. Weil Befehle nur ersetzen, was sich ändert, teilen sich die Stände fast alles im Speicher.
@@ -78,6 +90,8 @@ Jede Änderung läuft durch `edit(name, befehl, mergeKey?)`. Der `mergeKey` fass
 `ProjectRepository` ist die Schnittstelle, `LocalProjectRepository` die Umsetzung mit IndexedDB. Autosave schreibt 500 ms nach der letzten Änderung und beim Verlassen der Seite. Schreibvorgänge überlappen sich nie.
 
 `.beatforge`-Dateien enthalten dasselbe JSON. Alles, was von außen kommt, geht durch `parseProject`: Version anheben, prüfen, erst dann verwenden. Neue Schemaversionen bekommen einen Eintrag in `migrations`, alte Einträge bleiben unverändert.
+
+**Ein Kit ist ein Projekt ohne Noten** (`src/core/kits.ts`). Es liegt in einem eigenen Speicher derselben Datenbank und geht durch dieselbe Prüfung und dieselben Migrationen. Beim Anwenden ersetzt jede Spur des Kits die Spur gleichen Namens, sonst eine mit derselben Art von Sound. Die Noten bleiben, fehlende Spuren kommen dazu.
 
 **Cloud später:** Ein zweites Repository mit denselben fünf Methoden genügt für die Übertragung. Für gleichzeitige Bearbeitung kommt eine Revisionsnummer dazu, damit ein älterer Stand keinen neueren überschreibt.
 
@@ -159,8 +173,8 @@ Bewusst weggelassen: Router, UI-Bibliothek, Drag-and-drop-Bibliothek. Die drei B
 
 ## Tests
 
-- `tests/unit`: Tempo und Swing, Notensammlung über Loopgrenzen, Befehle, Verlauf, Speichern, Dateiformat, Limiter, alle Sounds und Vorlagen.
-- `tests/e2e/audio.spec.ts`: rendert echtes Audio und misst die Samples (Raster, Swing, Pan, Mute, Solo, Choke, Pegel) und beobachtet die laufende Engine.
+- `tests/unit`: Tempo und Swing, Raster, Rolls, Zufall, Quantisieren, Kits, Notensammlung über Loopgrenzen, Befehle, Verlauf, Speichern, Dateiformat, Limiter, alle Sounds und Vorlagen.
+- `tests/e2e/audio.spec.ts`: rendert echtes Audio und misst die Samples (Raster, Swing, Rolls, Triolen, Pan, Mute, Solo, Choke, Pegel) und beobachtet die laufende Engine.
 - `tests/e2e/app.spec.ts`: bedient die App wie ein Mensch, einschließlich Neuladen und Projektdatei.
 
 ## Bekannte Grenzen
@@ -168,7 +182,9 @@ Bewusst weggelassen: Router, UI-Bibliothek, Drag-and-drop-Bibliothek. Die drei B
 - Ist dasselbe Projekt in zwei Tabs offen, gewinnt der letzte Speichervorgang.
 - Der Sampler spielt Sounds am Stück und beachtet die Notenlänge noch nicht. Das kommt mit der Piano Roll, erst dort lässt sie sich einstellen.
 - Tempo und Swing gelten für das ganze Projekt, Tempowechsel gibt es nicht.
-- Das kleinste Raster ist die 16tel. Rolls und feinere Raster folgen in Phase 2.
+- Kits enthalten nur Verweise auf Sounds der Bibliothek. Eigene Samples in Kits folgen mit dem Import in Phase 4.
+- Kits liegen nur in diesem Browser, eine Datei zum Weitergeben gibt es noch nicht. Als Ausweg lässt sich ein Projekt mit leerem Pattern als Datei speichern.
 - Blockiert die Seite länger als etwa 100 ms, können Noten zu spät kommen.
 - Ausgelegt ist die Oberfläche für Fenster ab 960 px Breite. Darunter wird die Bibliothek zur Schublade. Auf Handys ist alles erreichbar, aber eng.
-- Geprüft ist nur Chromium.
+- Automatisch geprüft wird nur Chromium. Firefox 153 und WebKitGTK 2.52 sind am 22.12.2026 von Hand über WebDriver geprüft: anlegen, Gesten, Roll, Raster, Wiedergabe, Neuladen, Rendering. Safari selbst fehlt noch.
+- Manche Linux-Oberflächen fangen Alt und Klick für das Verschieben von Fenstern ab. Rolls gehen dort über die Ansicht Roll oder mit `Alt Enter`.

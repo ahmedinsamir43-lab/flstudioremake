@@ -1,76 +1,110 @@
 import { Ellipsis } from 'lucide-react'
 import { memo } from 'react'
-import { assignSound, deleteTrack, emptyTrack, strikeTrack } from '../../app/actions'
+import {
+  assignSound,
+  copySteps,
+  copyTrack,
+  deleteTrack,
+  emptyTrack,
+  pasteSteps,
+  shiftTrack,
+  strikeTrack,
+} from '../../app/actions'
 import { DEFAULT_VELOCITY, renameTrack, updateChannel } from '../../core/commands'
 import { formatDb } from '../../core/gain'
-import { GAIN_MAX_DB, type Note, type Track } from '../../core/schema'
+import { notesByCell, type LaneGrid } from '../../core/grid'
+import { CHANCE_MAX, GAIN_MAX_DB, type Note, type Track } from '../../core/schema'
 import { findSound } from '../../library/catalog'
 import { edit, selectTrack } from '../../state/projectStore'
 import { IconButton } from '../../ui/Button'
 import { cx } from '../../ui/cx'
 import { EditableText } from '../../ui/EditableText'
-import { heatHeight, heatStyle } from '../../ui/heat'
 import { Knob } from '../../ui/Knob'
 import { Menu } from '../../ui/Menu'
 import { useSoundDrop } from '../library/dragSound'
-import { columnOf, HEAD_WIDTH, isAltPulse, type Grid } from './geometry'
-import { notesByStep } from './PadRow'
+import { Beats } from './Beats'
+import { HEAD_WIDTH, type Grid } from './geometry'
+import { padStyle, Strokes } from './Strokes'
 import { useStepGestures } from './useStepGestures'
+import { startTrackDrag } from './useTrackDrag'
 
 const PAD_HEIGHT = 36
 const PAD_HINT =
-  'Click to place, pull up or down for force, pull sideways to paint. Right-click erases, Shift accents'
+  'Click to place, pull up or down for force, sideways to paint. Shift accents, Alt rolls, right-click erases'
 
 interface PadProps {
   step: number
-  column: number
   alt: boolean
-  noteId: string | undefined
-  velocity: number
+  notes: readonly Note[]
+  lane: LaneGrid
   trackName: string
 }
 
-/** Plain values only, so an edit re-renders one pad and not the whole row. */
-const Pad = memo(function Pad({ step, column, alt, noteId, velocity, trackName }: PadProps) {
-  const on = noteId !== undefined
-  return (
-    <button
-      type="button"
-      tabIndex={step === 0 ? 0 : -1}
-      aria-pressed={on}
-      aria-label={`${trackName}, step ${step + 1}${on ? `, force ${velocity}` : ''}`}
-      data-step={step}
-      data-note={noteId}
-      data-on={on ? '' : undefined}
-      data-alt={alt ? '' : undefined}
-      data-hint={PAD_HINT}
-      className="pad hover:brightness-[1.06]"
-      style={{ height: PAD_HEIGHT, gridColumn: column, ...(on && heatStyle(velocity)) }}
-    >
-      {on && <span className="pad-fill" style={{ height: heatHeight(velocity) }} />}
-    </button>
-  )
-})
+const describe = (note: Note) =>
+  [
+    `force ${note.velocity}`,
+    note.repeat > 1 && `roll of ${note.repeat}`,
+    note.chance < CHANCE_MAX && `${note.chance} % chance`,
+  ]
+    .filter(Boolean)
+    .join(', ')
+
+const sameNotes = (a: readonly Note[], b: readonly Note[]) =>
+  a.length === b.length && a.every((note, i) => note === b[i])
+
+/** Compares notes one by one, so an edit re-renders one pad and not the whole row. */
+const Pad = memo(
+  function Pad({ step, alt, notes, lane, trackName }: PadProps) {
+    const [first] = notes
+    return (
+      <button
+        type="button"
+        tabIndex={step === 0 ? 0 : -1}
+        aria-pressed={first !== undefined}
+        aria-label={`${trackName}, step ${step + 1}${first ? `, ${describe(first)}` : ''}`}
+        data-step={step}
+        data-on={first ? '' : undefined}
+        data-alt={alt ? '' : undefined}
+        data-hint={PAD_HINT}
+        className="pad hover:brightness-[1.06]"
+        style={{ height: PAD_HEIGHT, ...padStyle(notes) }}
+      >
+        <Strokes notes={notes} cell={step} lane={lane} />
+      </button>
+    )
+  },
+  (before, after) =>
+    before.step === after.step &&
+    before.alt === after.alt &&
+    before.lane === after.lane &&
+    before.trackName === after.trackName &&
+    sameNotes(before.notes, after.notes),
+)
+
+const EMPTY: readonly Note[] = []
 
 interface Props {
   track: Track
   /** Position in the kit, and its number key for the first nine. */
   index: number
+  isLast: boolean
   notes: readonly Note[]
   grid: Grid
+  lane: LaneGrid
   selected: boolean
   /** Muted, or silenced by another track's solo. */
   silent: boolean
 }
 
-export const TrackRow = memo(function TrackRow({ track, index, notes, grid, selected, silent }: Props) {
+export const TrackRow = memo(function TrackRow(props: Props) {
+  const { track, index, isLast, notes, grid, lane, selected, silent } = props
   const sound = findSound(track.instrument.soundId)
   const gestures = useStepGestures(track.id, track.name)
   const drop = useSoundDrop((next) => {
     assignSound(track.id, next)
     selectTrack(track.id)
   })
-  const byStep = notesByStep(notes, grid.steps)
+  const byCell = notesByCell(notes, lane)
   const { gainDb, mute, solo } = track.channel
   const setChannel = (label: string, patch: Partial<Track['channel']>, gesture?: string) =>
     edit(label, (p) => updateChannel(p, track.id, patch), gesture)
@@ -87,7 +121,10 @@ export const TrackRow = memo(function TrackRow({ track, index, notes, grid, sele
               : '[--on-row:var(--ink)] [--row:var(--panel)]',
         )}
         style={{ width: HEAD_WIDTH }}
-        onPointerDown={() => selectTrack(track.id)}
+        onPointerDown={(event) => {
+          selectTrack(track.id)
+          startTrackDrag(event, track.id)
+        }}
       >
         <button
           type="button"
@@ -106,7 +143,10 @@ export const TrackRow = memo(function TrackRow({ track, index, notes, grid, sele
         >
           {index + 1}
         </button>
-        <div className={cx('relative flex min-w-0 flex-1 flex-col', silent && 'opacity-50')}>
+        <div
+          className={cx('relative flex min-w-0 flex-1 cursor-grab flex-col', silent && 'opacity-50')}
+          data-hint={`${track.name}. Drag to move the track, double-click to rename`}
+        >
           <EditableText
             value={track.name}
             label="Track name"
@@ -123,7 +163,17 @@ export const TrackRow = memo(function TrackRow({ track, index, notes, grid, sele
           </span>
           <Menu
             items={[
+              {
+                label: 'Copy steps',
+                shortcut: 'Ctrl C',
+                disabled: !notes.length,
+                onSelect: () => copySteps(track.id),
+              },
+              { label: 'Paste steps', shortcut: 'Ctrl V', onSelect: () => pasteSteps(track.id) },
               { label: 'Clear steps', disabled: !notes.length, onSelect: () => emptyTrack(track.id) },
+              { label: 'Duplicate track', onSelect: () => copyTrack(track.id) },
+              { label: 'Move up', disabled: index === 0, onSelect: () => shiftTrack(track.id, -1) },
+              { label: 'Move down', disabled: isLast, onSelect: () => shiftTrack(track.id, 1) },
               { label: 'Delete track', danger: true, onSelect: () => deleteTrack(track.id) },
             ]}
             trigger={(props) => (
@@ -164,30 +214,28 @@ export const TrackRow = memo(function TrackRow({ track, index, notes, grid, sele
       </div>
       <div
         data-pads
+        data-cells={lane.cells}
         role="group"
         aria-label={`${track.name} steps`}
         className={cx(
-          'grid flex-1 touch-pan-y gap-x-[3px] px-3 py-[2px] transition-opacity',
+          'grid flex-1 touch-pan-y px-3 py-[2px] transition-opacity',
           silent && 'opacity-40',
         )}
         style={{ gridTemplateColumns: grid.template }}
         onContextMenu={(event) => event.preventDefault()}
         {...gestures}
       >
-        {Array.from({ length: grid.steps }, (_, step) => {
-          const note = byStep.get(step)
-          return (
+        <Beats grid={grid} division={lane.cellsPerPulse}>
+          {(cell, alt) => (
             <Pad
-              key={step}
-              step={step}
-              column={columnOf(step, grid)}
-              alt={isAltPulse(step, grid)}
-              noteId={note?.id}
-              velocity={note?.velocity ?? 0}
+              step={cell}
+              alt={alt}
+              notes={byCell.get(cell) ?? EMPTY}
+              lane={lane}
               trackName={track.name}
             />
-          )
-        })}
+          )}
+        </Beats>
       </div>
     </div>
   )

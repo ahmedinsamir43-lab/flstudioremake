@@ -5,6 +5,21 @@ import { PPQ } from '../core/schema'
 /** Length of one scheduling window: a 32nd note. */
 export const WINDOW_TICKS = PPQ / 8
 
+/**
+ * Tone.js wraps the 3D listener of every context, also when nobody uses it. In
+ * Firefox the listener has no such parameters and Tone.js fails to start, so it
+ * gets some that are connected to nothing.
+ */
+function completeListener(ctx: AudioContext): void {
+  for (const vector of ['position', 'forward', 'up']) {
+    for (const axis of ['X', 'Y', 'Z']) {
+      const name = vector + axis
+      if (name in ctx.listener) continue
+      Object.defineProperty(ctx.listener, name, { value: new ConstantSourceNode(ctx).offset })
+    }
+  }
+}
+
 /** Called ahead of time for the ticks [from, to), which begin at `time`. */
 export type WindowHandler = (time: number, from: number, to: number) => void
 
@@ -21,6 +36,7 @@ export class Clock {
     ctx: AudioContext,
     private readonly onWindow: WindowHandler,
   ) {
+    completeListener(ctx)
     setContext(new Context(ctx))
     this.transport = getTransport()
     this.transport.PPQ = PPQ

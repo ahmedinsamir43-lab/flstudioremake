@@ -7,8 +7,8 @@ export function StatusBar() {
   const line = useRef<HTMLSpanElement>(null)
   useEffect(() => attachHintLine(line.current), [])
 
-  // The context starts with the first sound, so this fills in after a moment.
-  const status = useTransport((s) => s.status)
+  // The context starts with the first sound. Its latency is only known a moment later.
+  const ready = useTransport((s) => s.ready)
   const [audio, setAudio] = useState('Audio starts with the first sound')
   useEffect(() => {
     const update = () => {
@@ -20,7 +20,7 @@ export function StatusBar() {
     update()
     const timer = setTimeout(update, 600)
     return () => clearTimeout(timer)
-  }, [status])
+  }, [ready])
 
   return (
     <div className="flex h-7 shrink-0 items-center justify-between gap-6 border-t border-line bg-ground px-4 text-xs text-ink-2">

@@ -42,7 +42,8 @@ export function ProjectStrip({ project, patternId, meta, onOpen, children }: Str
   return (
     <li className="group relative flex items-center gap-3 rounded-lg p-2 pr-2 transition-colors hover:bg-panel">
       <PatternPrint
-        project={project}
+        tracks={project.tracks}
+        timeSignature={project.timeSignature}
         pattern={pattern}
         className="h-14 w-28 shrink-0 rounded-sm bg-well"
       />

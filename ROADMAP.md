@@ -5,8 +5,8 @@ Jede Phase endet mit einer App, die startet, getestet ist und sich benutzen läs
 | Phase | Inhalt | Stand |
 | --- | --- | --- |
 | 1 | Fundament: Dashboard, Projekte, Arbeitsbereich, Engine, Speichern | **fertig** |
-| 2 | Beatmaker: Rolls, feinere Raster, Spurverwaltung, Feinschliff | als Nächstes |
-| 3 | Piano Roll, Melodie-Instrumente, MIDI-Eingabe | geplant |
+| 2 | Beatmaker: Rolls, feinere Raster, Spurverwaltung, Kits | **fertig** |
+| 3 | Piano Roll, Melodie-Instrumente, MIDI-Eingabe | als Nächstes |
 | 4 | Sound Library mit eigenen Samples | geplant |
 | 5 | Arrangement und Song-Modus | geplant |
 | 6 | Mixer und Effekte | geplant |
@@ -32,17 +32,19 @@ Eine Beatmaking-Fläche ohne Funktion wäre eine Attrappe. Deshalb ist aus den P
 - [x] Aufnahme über die Tastatur, auf 16tel quantisiert
 - [x] Library mit 51 eigenen Sounds, Suche, Vorhören, Favoriten, Drag-and-drop
 
-## Phase 2: Beatmaker
+## Phase 2: Beatmaker (fertig)
 
-- [ ] Rolls je Schritt (2-, 3- und 4-fach) für Trap-Hi-Hats
-- [ ] Raster in 32teln und Triolen
-- [ ] Wahrscheinlichkeit und kleine Zeitverschiebung je Schritt
-- [ ] Spuren sortieren, duplizieren, Choke-Gruppen in der Oberfläche einstellen
-- [ ] Muster kopieren und einfügen, auch zwischen Patterns
-- [ ] Eigene Drum-Kits als Vorlage speichern
-- [ ] Test in Firefox und Safari
+- [x] Rolls je Schritt (2-, 3- und 4-fach) für Trap-Hi-Hats
+- [x] Raster in 32teln und Triolen, je Spur einstellbar
+- [x] Wahrscheinlichkeit und kleine Zeitverschiebung je Schritt
+- [x] Quantisieren je Spur, Aufnahme wahlweise auf dem Raster oder wie gespielt
+- [x] Spuren sortieren, duplizieren, Choke-Gruppen in der Oberfläche einstellen
+- [x] Muster kopieren und einfügen, auch zwischen Patterns
+- [x] Eigene Drum-Kits speichern, dazu elf fertige Kits
+- [x] Test in Firefox (153) und WebKitGTK (2.52)
+- [ ] Test in Safari auf einem Mac. Dafür braucht es ein Gerät, WebKitGTK ist nur ein Verwandter
 
-Fertig, wenn ein vollständiger Trap-Beat mit Rolls in einer Minute steht und nach dem Neuladen identisch klingt.
+Ob ein Beat mit Rolls und Zufall nach dem Neuladen gleich klingt, prüft ein eigener Test am gerenderten Ton.
 
 ## Phase 3: Piano Roll
 

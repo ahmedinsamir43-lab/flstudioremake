@@ -6,20 +6,32 @@ import {
   createTrack,
   defaultPitch,
   duplicatePattern,
+  duplicateTrack,
   findPattern,
   findTrack,
-  noteAtStep,
+  moveTrack,
   removePattern,
   removeTrack,
-  setStep,
   setTrackSound,
 } from '../core/commands'
+import { laneGrid, laneSwing } from '../core/grid'
 import { newId } from '../core/id'
 import { ProjectFormatError } from '../core/migrations'
-import { TICKS_PER_STEP, type Project } from '../core/schema'
-import { applySwing, patternSteps, removeSwing } from '../core/timing'
+import type { Project } from '../core/schema'
+import {
+  addFreeHit,
+  copyLane,
+  hasOffGridNotes,
+  notesAtStep,
+  pasteLane,
+  quantizeLane,
+  setStep,
+  type LaneClip,
+} from '../core/steps'
+import { applySwing, removeSwing } from '../core/timing'
 import { DRUM_PITCH, findSound, type Sound } from '../library/catalog'
 import { edit, openProject, redo, selectPattern, selectTrack, undo, useProject } from '../state/projectStore'
+import { useSettings } from '../state/settingsStore'
 import { showToast } from '../state/toastStore'
 import { deserializeProject, downloadProject } from '../storage/projectFile'
 import type { StoredProject } from '../storage/projectRepository'
@@ -171,6 +183,20 @@ export function deleteTrack(trackId: string): void {
   edit('delete track', (p) => removeTrack(p, trackId))
 }
 
+export function copyTrack(trackId: string): void {
+  let created: string | null = null
+  edit('duplicate track', (p) => {
+    const result = duplicateTrack(p, trackId)
+    created = result?.track.id ?? null
+    return result?.project ?? p
+  })
+  if (created) selectTrack(created)
+}
+
+export function shiftTrack(trackId: string, by: 1 | -1): void {
+  edit('move track', (p) => moveTrack(p, trackId, p.tracks.findIndex((t) => t.id === trackId) + by))
+}
+
 export function emptyTrack(trackId: string): void {
   const { patternId } = useProject.getState()
   if (patternId) edit('clear track', (p) => clearLane(p, patternId, trackId))
@@ -185,26 +211,80 @@ export function pitchForTrack(project: Project, trackId: string): number {
 
 /**
  * A hit played by hand. It sounds at once, and while recording it is written to
- * the nearest 16th of the pattern.
+ * the closest line of the track's grid, or exactly as played if the user asked
+ * for that in the settings.
  */
 export function strikeTrack(trackId: string, velocity: number): void {
   const { project, patternId } = useProject.getState()
   if (!project) return
   selectTrack(trackId)
   const pitch = pitchForTrack(project, trackId)
-  const strike = engine.strike(trackId, pitch, velocity)
+  const strike = engine.strike(trackId, { pitch, velocity })
   const pattern = findPattern(project, patternId)
   if (!strike || !pattern || !engine.getState().recording) return
 
-  const steps = patternSteps(pattern, project.timeSignature)
-  const heard = Math.round(removeSwing(strike.tick, project.swing) / TICKS_PER_STEP)
-  const step = heard % steps
+  const swing = laneSwing(project, pattern, trackId)
+  const played = removeSwing(strike.tick, swing)
+  if (!useSettings.getState().quantizeRecording) {
+    edit('recorded hit', (p) => addFreeHit(p, pattern.id, trackId, played, { velocity, pitch }))
+    return
+  }
+  const grid = laneGrid(pattern, trackId, project.timeSignature)
+  const line = Math.round(played / grid.cellTicks)
+  const step = line % grid.cells
   edit('recorded hit', (p) => setStep(p, pattern.id, trackId, step, { velocity, pitch }))
 
-  const { project: next } = useProject.getState()
-  const note = noteAtStep(findPattern(next!, pattern.id)?.lanes[trackId], step)
+  const note = notesAtStep(useProject.getState().project!, pattern.id, trackId, step)[0]
   if (note) {
     const loopStart = strike.absolute - strike.tick
-    engine.skipOnce(note.id, loopStart + applySwing(heard * TICKS_PER_STEP, project.swing))
+    engine.skipOnce(note.id, loopStart + applySwing(line * grid.cellTicks, swing))
   }
+}
+
+// Steps of a whole track
+
+export function quantizeTrack(trackId: string): void {
+  const { project, patternId } = useProject.getState()
+  const pattern = project && findPattern(project, patternId)
+  if (!pattern) return
+  const { name } = findTrack(project, trackId) ?? {}
+  if (!hasOffGridNotes(project, pattern, trackId)) {
+    announce(`${name} is on the grid already`)
+    return
+  }
+  edit('quantize', (p) => quantizeLane(p, pattern.id, trackId))
+  announce(`Moved ${name} to the grid`)
+}
+
+/** Lives as long as the page and works across patterns and projects. */
+let clipboard: { clip: LaneClip; soundId: string } | null = null
+
+export function copySteps(trackId: string): void {
+  const { project, patternId } = useProject.getState()
+  const track = project && findTrack(project, trackId)
+  const clip = track && patternId ? copyLane(project, patternId, trackId) : null
+  if (!track || !clip) return
+  clipboard = { clip, soundId: track.instrument.soundId }
+  announce(`Copied the steps of ${track.name}`)
+}
+
+export function cutSteps(trackId: string): void {
+  copySteps(trackId)
+  emptyTrack(trackId)
+}
+
+export function pasteSteps(trackId: string): void {
+  const { project, patternId } = useProject.getState()
+  if (!project || !patternId) return
+  if (!clipboard) {
+    announce('Copy the steps of a track first')
+    return
+  }
+  const { clip, soundId } = clipboard
+  const target = findSound(findTrack(project, trackId)?.instrument.soundId ?? '')
+  // A melody pasted on a snare should be a rhythm, not a tuned snare.
+  const tonal = target?.pitched && findSound(soundId)?.pitched
+  edit('paste steps', (p) =>
+    pasteLane(p, patternId, trackId, clip, tonal ? null : pitchForTrack(p, trackId)),
+  )
 }

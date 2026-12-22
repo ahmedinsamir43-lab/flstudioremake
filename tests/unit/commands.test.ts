@@ -2,54 +2,22 @@ import { describe, expect, it } from 'vitest'
 import {
   addPattern,
   addTrack,
-  clearStep,
   createTrack,
   duplicatePattern,
-  noteAtStep,
+  duplicateTrack,
+  moveTrack,
   removePattern,
   removeTrack,
+  setChokeGroup,
   setPatternBars,
-  setStep,
   setTrackSound,
-  stepOfNote,
-  updateStep,
 } from '../../src/core/commands'
+import { setDivision, setStep, updateStep } from '../../src/core/steps'
 import { isInKey, keyLabel, noteName, pitchLabel, rootNear, SCALES, snapToKey } from '../../src/core/music'
 import { bass, drum, drumProject, emptyProject } from './helpers'
 
 const stepsOf = (project: ReturnType<typeof emptyProject>, trackId: string, pattern = 0) =>
-  (project.patterns[pattern]!.lanes[trackId] ?? []).map(stepOfNote).sort((a, b) => a - b)
-
-describe('steps', () => {
-  it('places, updates and clears a hit', () => {
-    const { project, patternId, trackId } = drumProject([4])
-    const louder = updateStep(project, patternId, trackId, 4, { velocity: 127 })
-    expect(noteAtStep(louder.patterns[0]!.lanes[trackId], 4)?.velocity).toBe(127)
-    expect(stepsOf(louder, trackId)).toEqual([4])
-    expect(stepsOf(clearStep(louder, patternId, trackId, 4), trackId)).toEqual([])
-  })
-
-  it('returns the same project when nothing changes, so history stays clean', () => {
-    const { project, patternId, trackId } = drumProject([4])
-    expect(setStep(project, patternId, trackId, 4, { velocity: 100, pitch: 60 })).toBe(project)
-    expect(clearStep(project, patternId, trackId, 5)).toBe(project)
-    expect(setStep(project, patternId, trackId, 16, { velocity: 100, pitch: 60 })).toBe(project)
-    expect(updateStep(project, patternId, 'nope', 4, { velocity: 1 })).toBe(project)
-  })
-
-  it('does not touch the project it was given', () => {
-    const { project, patternId, trackId } = drumProject([0])
-    const before = JSON.stringify(project)
-    setStep(project, patternId, trackId, 1, { velocity: 500, pitch: 60 })
-    expect(JSON.stringify(project)).toBe(before)
-  })
-
-  it('keeps velocity in the MIDI range', () => {
-    const { project, patternId, trackId } = drumProject([0])
-    const next = updateStep(project, patternId, trackId, 0, { velocity: 500 })
-    expect(next.patterns[0]!.lanes[trackId]![0]!.velocity).toBe(127)
-  })
-})
+  (project.patterns[pattern]!.lanes[trackId] ?? []).map((n) => n.start / 120).sort((a, b) => a - b)
 
 describe('pattern length', () => {
   it('repeats the groove when it grows and hides notes when it shrinks', () => {
@@ -96,11 +64,44 @@ describe('tracks', () => {
     expect(project.tracks.map((t) => t.name)).toEqual(['Kick', 'Kick 2', 'Kick 3'])
   })
 
-  it('takes its notes along when it is removed', () => {
-    const { project, trackId } = drumProject([0])
-    const next = removeTrack(project, trackId)
+  it('takes its notes and grid along when it is removed', () => {
+    const { project, patternId, trackId } = drumProject([0])
+    const next = removeTrack(setDivision(project, patternId, trackId, '1/32'), trackId)
     expect(next.tracks).toHaveLength(0)
-    expect(next.patterns[0]!.lanes).toEqual({})
+    expect(next.patterns[0]).toMatchObject({ lanes: {}, divisions: {} })
+  })
+
+  it('duplicates with its steps in all patterns, right below', () => {
+    const start = drumProject([0, 4])
+    let project = addTrack(start.project, createTrack(drum('snare')))
+    project = setDivision(project, start.patternId, start.trackId, '1/32')
+    project = duplicatePattern(project, start.patternId)!.project
+    const { project: next, track } = duplicateTrack(project, start.trackId)!
+    expect(next.tracks.map((t) => t.name)).toEqual(['kick', 'kick 2', 'snare'])
+    for (const pattern of [0, 1]) {
+      expect(stepsOf(next, track.id, pattern)).toEqual([0, 4])
+      expect(next.patterns[pattern]!.divisions[track.id]).toBe('1/32')
+    }
+    const ids = next.patterns.flatMap((p) => Object.values(p.lanes).flat().map((n) => n.id))
+    expect(new Set(ids).size).toBe(8)
+  })
+
+  it('moves to another place and stops at the ends', () => {
+    let project = emptyProject()
+    for (const id of ['a', 'b', 'c']) project = addTrack(project, createTrack(drum(id)))
+    const names = (p: typeof project) => p.tracks.map((t) => t.name).join('')
+    const [a, b] = project.tracks
+    expect(names(moveTrack(project, a!.id, 2))).toBe('bca')
+    expect(names(moveTrack(project, b!.id, 0))).toBe('bac')
+    expect(names(moveTrack(project, b!.id, 99))).toBe('acb')
+    expect(moveTrack(project, a!.id, -1)).toBe(project)
+  })
+
+  it('sets the choke group and leaves an equal one alone', () => {
+    const { project, trackId } = drumProject([])
+    const next = setChokeGroup(project, trackId, 'a')
+    expect(next.tracks[0]!.chokeGroup).toBe('a')
+    expect(setChokeGroup(next, trackId, 'a')).toBe(next)
   })
 
   it('moves notes to the key when a drum becomes an 808, and back', () => {

@@ -1,7 +1,17 @@
 import { useEffect } from 'react'
 import { ACCENT_VELOCITY, DEFAULT_VELOCITY } from '../core/commands'
 import { useProject } from '../state/projectStore'
-import { copyPattern, redoEdit, saveNow, strikeTrack, undoEdit } from './actions'
+import {
+  copyPattern,
+  copySteps,
+  cutSteps,
+  pasteSteps,
+  quantizeTrack,
+  redoEdit,
+  saveNow,
+  strikeTrack,
+  undoEdit,
+} from './actions'
 import { engine } from './services'
 
 const isTyping = (target: EventTarget | null) =>
@@ -32,6 +42,18 @@ export function useShortcuts(): void {
         copyPattern()
         return
       }
+      const { trackId } = useProject.getState()
+      const laneActions: Record<string, (trackId: string) => void> = {
+        c: copySteps,
+        x: cutSteps,
+        v: pasteSteps,
+      }
+      const laneAction = laneActions[key]
+      if (command && laneAction && trackId && !getSelection()?.toString()) {
+        event.preventDefault()
+        laneAction(trackId)
+        return
+      }
       if (command || event.altKey) return
 
       if (event.code === 'Space') {
@@ -49,6 +71,7 @@ export function useShortcuts(): void {
         return
       }
       const { recording, loop, metronome } = engine.getState()
+      if (key === 'q' && trackId) quantizeTrack(trackId)
       if (key === 'r') void engine.setRecording(!recording)
       if (key === 'l') engine.setLoop(!loop)
       if (key === 'm') engine.setMetronome(!metronome)

@@ -19,7 +19,7 @@ export function Segmented<T extends string | number>({
   className,
 }: SegmentedProps<T>) {
   return (
-    <div role="group" aria-label={label} className={cx('flex rounded-md bg-well p-0.5', className)}>
+    <div role="group" aria-label={label} className={cx('flex shrink-0 rounded-md bg-well p-0.5', className)}>
       {options.map((option) => (
         <button
           key={option.value}
@@ -44,15 +44,19 @@ export function Segmented<T extends string | number>({
 
 export function Select({
   label,
+  compact,
   className,
   children,
   ...props
-}: SelectHTMLAttributes<HTMLSelectElement> & { label: string }) {
+}: SelectHTMLAttributes<HTMLSelectElement> & { label: string; compact?: boolean }) {
   return (
     <span className={cx('relative inline-flex', className)}>
       <select
         aria-label={label}
-        className="h-9 w-full appearance-none rounded-md border border-line bg-raised pr-7 pl-3 text-sm text-ink transition-colors hover:border-line-strong"
+        className={cx(
+          'w-full appearance-none rounded-md border border-line bg-raised pr-7 text-sm text-ink transition-colors hover:border-line-strong',
+          compact ? 'h-8 pl-2.5' : 'h-9 pl-3',
+        )}
         {...props}
       >
         {children}

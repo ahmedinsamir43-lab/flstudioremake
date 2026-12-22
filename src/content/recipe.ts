@@ -1,26 +1,32 @@
-import { createTrack, defaultPitch } from '../core/commands'
+import { createPattern, createTrack, defaultPitch } from '../core/commands'
 import { newId } from '../core/id'
 import {
+  CHANCE_MAX,
   SCHEMA_VERSION,
-  TICKS_PER_STEP,
+  type Division,
   type MusicalKey,
-  type Note,
+  type Pattern,
   type Project,
   type TimeSignature,
 } from '../core/schema'
-import { stepsPerBar } from '../core/timing'
+import { laneGrid } from '../core/grid'
 import { findSound } from '../library/catalog'
 
 /**
  * Compact notation for the grooves we ship.
  *
  * Drums: one character per 16th, `.` is a rest and 1 to 9 is how hard the hit
- * is. Spaces are only there for reading.
+ * is. Every `'` behind a hit adds one to its roll, `7''` is three hits in the
+ * time of one. A `?` behind it means that it plays every other time. Spaces are
+ * only there for reading. Drums on another grid name it: `{ grid, steps }`.
  *
  * Tonal parts: `[step, interval, force]`, with the interval in semitones from
  * the key's root note closest to the sound.
  */
-export type Part = string | readonly (readonly [step: number, interval: number, force: number])[]
+export type Part =
+  | string
+  | { grid: Division; steps: string }
+  | readonly (readonly [step: number, interval: number, force: number])[]
 
 export interface RecipeTrack {
   name: string
@@ -44,6 +50,32 @@ export interface Recipe {
   patterns: readonly { name: string; bars: number; parts: Record<string, Part> }[]
 }
 
+interface Hit {
+  step: number
+  interval: number
+  force: number
+  repeat: number
+  chance: number
+}
+
+/** The hits of a part and how many steps it is long, if it says so. */
+export function readPart(part: Part): { grid: Division; hits: Hit[]; length: number | null } {
+  if (typeof part !== 'string' && !('steps' in part)) {
+    const hits = part.map(([step, interval, force]) => ({ step, interval, force, repeat: 1, chance: CHANCE_MAX }))
+    return { grid: '1/16', hits, length: null }
+  }
+  const { grid, steps } = typeof part === 'string' ? { grid: '1/16' as const, steps: part } : part
+  const cells = steps.replaceAll(' ', '').match(/\.|[1-9]'*\??|[^]/g) ?? []
+  const hits = cells.flatMap((cell, step) => {
+    if (cell === '.') return []
+    const force = Number(cell[0])
+    if (!force) throw new Error(`Cannot read ${cell} in ${steps}`)
+    const repeat = cell.split("'").length
+    return [{ step, interval: 0, force, repeat, chance: cell.endsWith('?') ? 50 : CHANCE_MAX }]
+  })
+  return { grid, hits, length: cells.length }
+}
+
 const velocityOf = (force: number) => Math.round((force / 9) * 127)
 
 export function buildProject(recipe: Recipe, name = recipe.name): Project {
@@ -60,30 +92,29 @@ export function buildProject(recipe: Recipe, name = recipe.name): Project {
   })
 
   const patterns = recipe.patterns.map((source) => {
-    const steps = source.bars * stepsPerBar(timeSignature)
-    const lanes: Record<string, Note[]> = {}
+    const pattern: Pattern = createPattern(source.name, source.bars)
     for (const [slot, part] of Object.entries(source.parts)) {
       const target = tracks.find((t) => t.slot === slot)
       if (!target) throw new Error(`Recipe ${recipe.id} has a part for unknown track ${slot}`)
+      const { id } = target.track
+      const { grid: division, hits } = readPart(part)
+      if (division !== '1/16') pattern.divisions[id] = division
+      const { cells, cellTicks } = laneGrid(pattern, id, timeSignature)
       const root = defaultPitch(target.sound, recipe.key)
-      const hits =
-        typeof part === 'string'
-          ? [...part.replaceAll(' ', '')].flatMap((char, step) =>
-              char === '.' ? [] : [[step, 0, Number(char)] as const],
-            )
-          : part
-      lanes[target.track.id] = hits.map(([step, interval, force]) => {
-        if (step >= steps) throw new Error(`Recipe ${recipe.id}: ${slot} has a hit after the end`)
+      pattern.lanes[id] = hits.map(({ step, interval, force, repeat, chance }) => {
+        if (step >= cells) throw new Error(`Recipe ${recipe.id}: ${slot} has a hit after the end`)
         return {
           id: newId(),
-          start: step * TICKS_PER_STEP,
-          duration: TICKS_PER_STEP,
+          start: step * cellTicks,
+          duration: cellTicks,
           pitch: root + interval,
           velocity: velocityOf(force),
+          repeat,
+          chance,
         }
       })
     }
-    return { id: newId(), name: source.name, bars: source.bars, lanes }
+    return pattern
   })
 
   return {

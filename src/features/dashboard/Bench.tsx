@@ -2,9 +2,12 @@ import { Play } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createAndOpen } from '../../app/actions'
 import { useTransport } from '../../app/hooks'
+import { useKits } from '../../app/kits'
 import { engine } from '../../app/services'
 import { buildProject, type Recipe } from '../../content/recipe'
 import { emptyRecipe, templates } from '../../content/templates'
+import { laneGrid } from '../../core/grid'
+import { projectFromKit, type Kit } from '../../core/kits'
 import { BPM_MAX, BPM_MIN, type Project } from '../../core/schema'
 import { Button } from '../../ui/Button'
 import { inputClass } from '../../ui/controls'
@@ -25,11 +28,15 @@ const LABEL_WIDTH = 112
  */
 export function Bench({ suggestedName }: { suggestedName: string }) {
   const [recipe, setRecipe] = useState<Recipe>(templates[0]!)
+  /** A kit of the user instead of a template. It brings tracks but no notes. */
+  const [kit, setKit] = useState<Kit | null>(null)
+  const kits = useKits((s) => s.kits)
   const [settings, setSettings] = useState<Partial<Pick<Project, 'bpm' | 'key' | 'timeSignature'>>>({})
   const [name, setName] = useState('')
   const playing = useTransport((s) => s.status) === 'playing'
 
   const project = useMemo<Project>(() => {
+    if (kit) return { ...projectFromKit(kit), ...settings }
     const key = settings.key ?? recipe.key
     const timeSignature = settings.timeSignature ?? recipe.timeSignature
     const built = buildProject({ ...recipe, key, timeSignature: undefined })
@@ -38,7 +45,7 @@ export function Bench({ suggestedName }: { suggestedName: string }) {
       bpm: settings.bpm ?? recipe.bpm,
       timeSignature: timeSignature ?? built.timeSignature,
     }
-  }, [recipe, settings])
+  }, [recipe, kit, settings])
 
   // The preview plays through the same engine as everything else.
   useEffect(() => {
@@ -48,8 +55,9 @@ export function Bench({ suggestedName }: { suggestedName: string }) {
   }, [project])
   useEffect(() => () => engine.load(null, null), [])
 
-  const choose = (next: Recipe) => {
+  const choose = (next: Recipe, nextKit: Kit | null = null) => {
     setRecipe(next)
+    setKit(nextKit)
     setSettings({})
   }
   const create = () => {
@@ -68,34 +76,41 @@ export function Bench({ suggestedName }: { suggestedName: string }) {
             New project
           </h2>
           <ul className="flex flex-col gap-0.5 max-sm:flex-row max-sm:overflow-x-auto max-sm:[scrollbar-width:none]">
-            {CHOICES.map((choice) => {
-              const active = choice.id === recipe.id
-              return (
-                <li key={choice.id}>
-                  <button
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => choose(choice)}
-                    onDoubleClick={create}
-                    className={cx(
-                      'flex h-9 w-full items-center justify-between gap-2 rounded-md whitespace-nowrap px-2 text-left transition-colors',
-                      active ? 'bg-raised font-medium text-ink' : 'text-ink-2 hover:bg-raised/60 hover:text-ink',
-                    )}
-                  >
-                    {choice.name}
-                    <span className="tabular text-xs font-normal text-ink-3">{choice.bpm}</span>
-                  </button>
-                </li>
-              )
-            })}
+            {CHOICES.map((choice) => (
+              <Choice
+                key={choice.id}
+                name={choice.name}
+                bpm={choice.bpm}
+                active={!kit && choice.id === recipe.id}
+                onChoose={() => choose(choice)}
+                onCreate={create}
+              />
+            ))}
           </ul>
+          {kits.length > 0 && (
+            <>
+              <h2 className="px-2 pt-5 pb-2 text-sm text-ink-3 max-sm:pt-2">Your kits</h2>
+              <ul className="flex flex-col gap-0.5 max-sm:flex-row max-sm:overflow-x-auto max-sm:[scrollbar-width:none]">
+                {kits.map((item) => (
+                  <Choice
+                    key={item.id}
+                    name={item.name}
+                    bpm={item.bpm}
+                    active={kit?.id === item.id}
+                    onChoose={() => choose(emptyRecipe, item)}
+                    onCreate={create}
+                  />
+                ))}
+              </ul>
+            </>
+          )}
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex items-center justify-between gap-4 px-5 pt-4 pb-3">
             <div className="min-w-0">
-              <h3 className="font-stamp text-[2rem] leading-8 font-semibold">{recipe.name}</h3>
-              <p className="truncate text-sm text-ink-2">{recipe.hint}</p>
+              <h3 className="font-stamp text-[2rem] leading-8 font-semibold">{kit?.name ?? recipe.name}</h3>
+              <p className="truncate text-sm text-ink-2">{kit ? 'Your kit, no notes' : recipe.hint}</p>
             </div>
             <Button
               className="w-24"
@@ -161,6 +176,34 @@ export function Bench({ suggestedName }: { suggestedName: string }) {
   )
 }
 
+function Choice(props: {
+  name: string
+  bpm: number
+  active: boolean
+  onChoose: () => void
+  onCreate: () => void
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        aria-pressed={props.active}
+        onClick={props.onChoose}
+        onDoubleClick={props.onCreate}
+        className={cx(
+          'flex h-9 w-full items-center justify-between gap-2 rounded-md whitespace-nowrap px-2 text-left transition-colors',
+          props.active
+            ? 'bg-raised font-medium text-ink'
+            : 'text-ink-2 hover:bg-raised/60 hover:text-ink',
+        )}
+      >
+        <span className="truncate">{props.name}</span>
+        <span className="tabular text-xs font-normal text-ink-3">{props.bpm}</span>
+      </button>
+    </li>
+  )
+}
+
 function Labelled(props: { label: string; className?: string; children: React.ReactNode }) {
   return (
     <div className={cx('flex flex-col gap-1', props.className)}>
@@ -175,7 +218,7 @@ function Preview({ project }: { project: Project }) {
   usePlayhead(root, project.swing)
   const pattern = project.patterns[0]!
   const grid = useMemo(
-    () => gridFor(pattern, project.timeSignature, 12),
+    () => gridFor(pattern, project.timeSignature, 0, 12),
     [pattern, project.timeSignature],
   )
   return (
@@ -197,7 +240,11 @@ function Preview({ project }: { project: Project }) {
                 {track.name}
               </span>
               <div className="h-full min-w-0 flex-1 px-3">
-                <PadRow grid={grid} notes={pattern.lanes[track.id] ?? []} />
+                <PadRow
+                  grid={grid}
+                  lane={laneGrid(pattern, track.id, project.timeSignature)}
+                  notes={pattern.lanes[track.id] ?? []}
+                />
               </div>
             </div>
           ))}

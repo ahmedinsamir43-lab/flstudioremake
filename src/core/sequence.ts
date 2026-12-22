@@ -1,4 +1,5 @@
-import type { Note, Pattern, Project, Track } from './schema'
+import { laneSwing } from './grid'
+import { CHANCE_MAX, type Note, type Pattern, type Project, type Track } from './schema'
 import { applySwing, patternTicks, ticksPerBar, ticksPerBeat } from './timing'
 
 export interface ScheduledNote {
@@ -6,11 +7,27 @@ export interface ScheduledNote {
   note: Note
   /** Ticks after the start of the window. */
   offset: number
+  /** Which hit of a roll this is, 0 for a plain note. */
+  part: number
 }
 
 export interface ScheduledClick {
   offset: number
   accent: boolean
+}
+
+/**
+ * Decides whether a note with a chance plays in one pass through the pattern.
+ * Looks random but is computed from the note and the pass, so a beat is the
+ * same after a reload, and an export contains what was heard.
+ */
+export function playsInPass(note: Pick<Note, 'id' | 'chance'>, pass: number): boolean {
+  if (note.chance >= CHANCE_MAX) return true
+  let hash = 0x811c9dc5 ^ Math.imul(pass + 1, 0x9e3779b1)
+  for (let i = 0; i < note.id.length; i++) hash = Math.imul(hash ^ note.id.charCodeAt(i), 0x01000193)
+  hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b)
+  hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35)
+  return ((hash ^ (hash >>> 16)) >>> 0) / 2 ** 32 < note.chance / CHANCE_MAX
 }
 
 /**
@@ -33,13 +50,18 @@ export function collectNotes(
   for (const track of project.tracks) {
     const notes = pattern.lanes[track.id]
     if (!notes) continue
+    const swing = laneSwing(project, pattern, track.id)
     for (const note of notes) {
       // Notes past the end survive when a pattern is shortened, but stay silent.
       if (note.start >= length) continue
-      const performed = applySwing(note.start, project.swing)
-      const firstLoop = Math.ceil((from - performed) / length)
-      for (let at = performed + firstLoop * length; at < to; at += length) {
-        events.push({ track, note, offset: at - from })
+      for (let part = 0; part < note.repeat; part++) {
+        const performed = applySwing(note.start + (part * note.duration) / note.repeat, swing)
+        // A roll may run over the end, but not into a first pass it did not start in.
+        for (let pass = Math.max(0, Math.ceil((from - performed) / length)); ; pass++) {
+          const at = performed + pass * length
+          if (at >= to) break
+          if (playsInPass(note, pass)) events.push({ track, note, offset: at - from, part })
+        }
       }
     }
   }

@@ -1,7 +1,6 @@
 import { newId } from './id'
 import { rootNear } from './music'
 import {
-  TICKS_PER_STEP,
   type Instrument,
   type MusicalKey,
   type Note,
@@ -9,7 +8,7 @@ import {
   type Project,
   type Track,
 } from './schema'
-import { clamp, patternSteps, ticksPerBar } from './timing'
+import { clamp, ticksPerBar } from './timing'
 
 /**
  * Every edit is a pure function from project to project. The UI, undo, tests
@@ -38,12 +37,6 @@ export const findTrack = (project: Project, trackId: string | null) =>
 export const findPattern = (project: Project, patternId: string | null) =>
   project.patterns.find((p) => p.id === patternId)
 
-/** Grid cell a note belongs to, also when it was played slightly off the grid. */
-export const stepOfNote = (note: Note) => Math.round(note.start / TICKS_PER_STEP)
-
-export const noteAtStep = (notes: readonly Note[] | undefined, step: number) =>
-  notes?.find((n) => stepOfNote(n) === step)
-
 // Helpers
 
 function mapTrack(project: Project, trackId: string, fn: (t: Track) => Track): Project {
@@ -57,7 +50,7 @@ function mapTrack(project: Project, trackId: string, fn: (t: Track) => Track): P
   return changed ? { ...project, tracks } : project
 }
 
-function mapPattern(project: Project, patternId: string, fn: (p: Pattern) => Pattern): Project {
+export function mapPattern(project: Project, patternId: string, fn: (p: Pattern) => Pattern): Project {
   let changed = false
   const patterns = project.patterns.map((pattern) => {
     if (pattern.id !== patternId) return pattern
@@ -68,7 +61,7 @@ function mapPattern(project: Project, patternId: string, fn: (p: Pattern) => Pat
   return changed ? { ...project, patterns } : project
 }
 
-function mapLane(
+export function mapLane(
   project: Project,
   patternId: string,
   trackId: string,
@@ -129,13 +122,60 @@ export function removeTrack(project: Project, trackId: string): Project {
     ...project,
     tracks: project.tracks.filter((t) => t.id !== trackId),
     patterns: project.patterns.map((pattern) => {
-      if (!(trackId in pattern.lanes)) return pattern
+      if (!(trackId in pattern.lanes) && !(trackId in pattern.divisions)) return pattern
       const lanes = { ...pattern.lanes }
+      const divisions = { ...pattern.divisions }
       delete lanes[trackId]
-      return { ...pattern, lanes }
+      delete divisions[trackId]
+      return { ...pattern, lanes, divisions }
     }),
   }
 }
+
+/** Puts a copy with all its steps right below the original. */
+export function duplicateTrack(
+  project: Project,
+  trackId: string,
+): { project: Project; track: Track } | null {
+  const index = project.tracks.findIndex((t) => t.id === trackId)
+  const source = project.tracks[index]
+  if (!source) return null
+  const track: Track = {
+    ...source,
+    id: newId(),
+    name: uniqueName(
+      source.name,
+      project.tracks.map((t) => t.name),
+    ),
+  }
+  const patterns = project.patterns.map((pattern) => {
+    const notes = pattern.lanes[trackId]
+    const division = pattern.divisions[trackId]
+    return {
+      ...pattern,
+      lanes: notes
+        ? { ...pattern.lanes, [track.id]: notes.map((n) => ({ ...n, id: newId() })) }
+        : pattern.lanes,
+      divisions: division ? { ...pattern.divisions, [track.id]: division } : pattern.divisions,
+    }
+  })
+  return { project: { ...project, tracks: project.tracks.toSpliced(index + 1, 0, track), patterns }, track }
+}
+
+/** Moves a track to a new place in the list. The order is also the number keys'. */
+export function moveTrack(project: Project, trackId: string, to: number): Project {
+  const from = project.tracks.findIndex((t) => t.id === trackId)
+  const track = project.tracks[from]
+  const target = clamp(to, 0, project.tracks.length - 1)
+  if (!track || target === from) return project
+  return { ...project, tracks: project.tracks.toSpliced(from, 1).toSpliced(target, 0, track) }
+}
+
+export const setChokeGroup = (project: Project, trackId: string, chokeGroup: string | null) =>
+  mapTrack(project, trackId, (t) => (t.chokeGroup === chokeGroup ? t : { ...t, chokeGroup }))
+
+export const updateTrack = (project: Project, trackId: string, patch: Partial<Omit<Track, 'id'>>) =>
+  mapTrack(project, trackId, (t) => ({ ...t, ...patch }))
 
 export const renameTrack = (project: Project, trackId: string, name: string) =>
   mapTrack(project, trackId, (t) => (name.trim() ? { ...t, name: name.trim() } : t))
@@ -189,6 +229,7 @@ export const createPattern = (name: string, bars = 1): Pattern => ({
   name,
   bars,
   lanes: {},
+  divisions: {},
 })
 
 const nextPatternName = (project: Project) => {
@@ -273,54 +314,6 @@ export function setPatternBars(project: Project, patternId: string, bars: number
     return { ...pattern, bars, lanes }
   })
 }
-
-// Steps
-
-export interface StepValue {
-  velocity: number
-  pitch: number
-}
-
-/** Puts one hit on a step. An existing hit in that cell is updated in place. */
-export function setStep(
-  project: Project,
-  patternId: string,
-  trackId: string,
-  step: number,
-  value: StepValue,
-): Project {
-  const pattern = findPattern(project, patternId)
-  if (!pattern || step < 0 || step >= patternSteps(pattern, project.timeSignature)) return project
-  const velocity = clamp(Math.round(value.velocity), 1, 127)
-  const pitch = clamp(Math.round(value.pitch), 0, 127)
-  return mapLane(project, patternId, trackId, (notes) => {
-    const existing = noteAtStep(notes, step)
-    if (!existing) {
-      const start = step * TICKS_PER_STEP
-      return [...notes, { id: newId(), start, duration: TICKS_PER_STEP, pitch, velocity }]
-    }
-    if (existing.velocity === velocity && existing.pitch === pitch) return notes
-    return notes.map((n) => (n === existing ? { ...n, velocity, pitch } : n))
-  })
-}
-
-export const updateStep = (
-  project: Project,
-  patternId: string,
-  trackId: string,
-  step: number,
-  patch: Partial<StepValue>,
-): Project => {
-  const note = noteAtStep(findPattern(project, patternId)?.lanes[trackId], step)
-  if (!note) return project
-  return setStep(project, patternId, trackId, step, { ...note, ...patch })
-}
-
-export const clearStep = (project: Project, patternId: string, trackId: string, step: number) =>
-  mapLane(project, patternId, trackId, (notes) => {
-    const rest = notes.filter((n) => stepOfNote(n) !== step)
-    return rest.length === notes.length ? notes : rest
-  })
 
 export const clearLane = (project: Project, patternId: string, trackId: string) =>
   mapLane(project, patternId, trackId, (notes) => (notes.length ? [] : notes))

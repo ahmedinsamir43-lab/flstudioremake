@@ -1,11 +1,13 @@
-import { useMemo, useRef } from 'react'
+import { memo, useMemo, useRef } from 'react'
 import { addSoundAsTrack } from '../../app/actions'
+import { laneGrid } from '../../core/grid'
 import type { Note } from '../../core/schema'
 import { isAudible } from '../../core/sequence'
 import { selectActivePattern, selectActiveTrack, useProject } from '../../state/projectStore'
 import { cx } from '../../ui/cx'
 import { useSoundDrop } from '../library/dragSound'
-import { columnOf, gridFor, HEAD_WIDTH, type Grid } from './geometry'
+import { Beats } from './Beats'
+import { gridFor, HEAD_WIDTH, type Grid } from './geometry'
 import { LaneEditor } from './LaneEditor'
 import { PatternBar } from './PatternBar'
 import { TrackRow } from './TrackRow'
@@ -22,12 +24,23 @@ export function Sequencer() {
   const drop = useSoundDrop(addSoundAsTrack)
 
   const bars = pattern?.bars
+  const divisions = pattern?.divisions
   const signature = project?.timeSignature
-  const grid = useMemo(
-    () => (pattern && signature ? gridFor(pattern, signature) : null),
-    // Only the length matters, not every edit inside the pattern.
+  const trackIds = project?.tracks.map((t) => t.id).join()
+  const lanes = useMemo(
+    () =>
+      new Map(
+        pattern && project?.tracks.map((t) => [t.id, laneGrid(pattern, t.id, project.timeSignature)]),
+      ),
+    // Rows compare their grid by reference. New ones are only made when one changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [bars, signature],
+    [bars, divisions, signature, trackIds],
+  )
+  const finest = Math.max(0, ...[...lanes.values()].map((lane) => lane.cellsPerPulse))
+  const grid = useMemo(
+    () => (pattern && signature ? gridFor(pattern, signature, finest) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [bars, signature, finest],
   )
   if (!project || !pattern || !grid) return null
 
@@ -35,7 +48,7 @@ export function Sequencer() {
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <PatternBar project={project} pattern={pattern} />
       <div
-        className="min-h-0 flex-1 overflow-auto"
+        className="@container min-h-0 flex-1 overflow-auto"
         style={{ scrollPaddingLeft: HEAD_WIDTH + 12, scrollPaddingRight: 24 }}
       >
         <div
@@ -51,8 +64,10 @@ export function Sequencer() {
                 key={item.id}
                 track={item}
                 index={index}
+                isLast={index === project.tracks.length - 1}
                 notes={pattern.lanes[item.id] ?? NO_NOTES}
                 grid={grid}
+                lane={lanes.get(item.id)!}
                 selected={item.id === track?.id}
                 silent={!isAudible(project, item)}
               />
@@ -73,9 +88,11 @@ export function Sequencer() {
           {track && (
             <LaneEditor
               project={project}
+              pattern={pattern}
               track={track}
               notes={pattern.lanes[track.id] ?? NO_NOTES}
               grid={grid}
+              lane={lanes.get(track.id)!}
             />
           )}
         </div>
@@ -93,7 +110,12 @@ export function Playhead({ left = HEAD_WIDTH }: { left?: number }) {
   )
 }
 
-export function Ruler({ grid, headWidth = HEAD_WIDTH }: { grid: Grid; headWidth?: number }) {
+interface RulerProps {
+  grid: Grid
+  headWidth?: number
+}
+
+export const Ruler = memo(function Ruler({ grid, headWidth = HEAD_WIDTH }: RulerProps) {
   return (
     <div className="sticky top-0 z-20 flex h-7 shrink-0 border-b border-line bg-ground">
       <div
@@ -102,30 +124,26 @@ export function Ruler({ grid, headWidth = HEAD_WIDTH }: { grid: Grid; headWidth?
       />
       <div
         data-ruler
-        className="relative grid flex-1 items-end gap-x-[3px] px-3 pb-1"
+        className="relative grid flex-1 items-end px-3 pb-1"
         style={{ gridTemplateColumns: grid.template }}
       >
-        {Array.from({ length: grid.steps }, (_, step) => {
-          const isBeat = step % grid.pulse === 0
-          const bar = Math.floor(step / grid.bar) + 1
-          const beat = Math.floor((step % grid.bar) / grid.pulse) + 1
-          return (
-            <div
-              key={step}
-              data-step={step}
-              className="group relative h-5 text-ink-3 data-current:text-ink"
-              style={{ gridColumn: columnOf(step, grid) }}
-            >
-              {isBeat && (
-                <span className="tabular absolute bottom-1 left-0 font-stamp text-sm leading-none whitespace-nowrap">
-                  {grid.steps > grid.bar ? `${bar}.${beat}` : beat}
-                </span>
-              )}
-              <span className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-line-strong group-data-current:h-[3px] group-data-current:bg-ink" />
-            </div>
-          )
-        })}
+        <Beats grid={grid} division={grid.pulse}>
+          {(step) => {
+            const bar = Math.floor(step / grid.bar) + 1
+            const beat = Math.floor((step % grid.bar) / grid.pulse) + 1
+            return (
+              <div data-step={step} className="group relative h-5 text-ink-3 data-current:text-ink">
+                {step % grid.pulse === 0 && (
+                  <span className="tabular absolute bottom-1 left-0 font-stamp text-sm leading-none whitespace-nowrap">
+                    {grid.steps > grid.bar ? `${bar}.${beat}` : beat}
+                  </span>
+                )}
+                <span className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-line-strong group-data-current:h-[3px] group-data-current:bg-ink" />
+              </div>
+            )
+          }}
+        </Beats>
       </div>
     </div>
   )
-}
+})

@@ -9,6 +9,7 @@ import { Dialog } from '../../ui/Dialog'
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const theme = useSettings((s) => s.theme)
   const metronomeLevel = useSettings((s) => s.metronomeLevel)
+  const quantizeRecording = useSettings((s) => s.quantizeRecording)
   const { info } = engine
 
   return (
@@ -35,6 +36,17 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             max={1}
             step={0.05}
             onChange={(level) => updateSettings({ metronomeLevel: level })}
+          />
+        </Row>
+        <Row label="Recorded hits" detail="Either way, Quantize moves them to the grid later">
+          <Segmented<'grid' | 'free'>
+            label="Recorded hits"
+            value={quantizeRecording ? 'grid' : 'free'}
+            onChange={(next) => updateSettings({ quantizeRecording: next === 'grid' })}
+            options={[
+              { value: 'grid', label: 'On the grid' },
+              { value: 'free', label: 'As played' },
+            ]}
           />
         </Row>
         <Row
