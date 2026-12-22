@@ -114,6 +114,18 @@ Modell und Befehle in `src/core/mixer.ts`, die Effekte und ihre Regler in `src/c
 - **Solo gilt für Wege, nicht für Kanäle.** `openPaths` sagt für jede Verbindung, ob sie offen ist. Wer eine Gruppe solo hört, hört alle darin, und wer einen Kanal solo hört, hört auch seinen Hall, aber nicht den der anderen.
 - **Ein Effekt ist eine Tabelle.** Name, Einheit, Grenzen, Kurve und Ausgangswert jedes Reglers stehen in `EFFECT_PARAMS`. Daraus entstehen Schema, Bedienfeld und Hinweise. Ein neuer Effekt braucht dort einen Eintrag, eine Funktion in `src/audio/effects/` und ein Bild in `src/features/mixer/EffectPicture.tsx`.
 
+### Automation
+
+Kurven und Befehle in `src/core/automation.ts`.
+
+- **Eine Kurve ist ein Clip,** wie in FL Studio. Sie liegt auf einer Zeile, lässt sich verschieben, schneiden und kopieren, und eine stumme Zeile bewegt nichts. Ein eigener Bereich für Automation hätte all das noch einmal gebraucht.
+- **Punkte zählen ab dem Ursprung der Kurve,** nicht ab dem Anfang des Clips. Schneiden und wieder Aufziehen verliert deshalb keinen Punkt.
+- **Gerechnet wird im Weg des Reglers,** nicht in seiner Einheit. Eine gerade Linie fährt beim Cutoff jede Oktave gleich schnell, und bei der Lautstärke bewegt sich der Fader gleichmäßig.
+- **Der Mixer selbst ändert sich nicht.** `withAutomation(project, tick)` liefert ein Projekt, in dem die Regler so stehen, wie der Song sie an dieser Stelle hat, und der Mixer gleicht sich damit ab wie mit jedem anderen. Jeder neue Effekt ist dadurch von selbst automatisierbar.
+- **Alle 10 ms ein Ziel,** dazwischen gleitet der Parameter. Das kostet auf der Testmaschine rund ein halbes Prozent eines Kerns. Geplant wird im selben Fenster wie die Noten, Live und Export sind auch hier derselbe Weg.
+- **Zurück auf den Mixer** gehen die Regler erst, wenn nach dem Stopp alles verklungen ist. Sonst käme ein ausgeblendeter Hall wieder hoch.
+- **Nicht dabei** sind Schalter, Auswahllisten und Regler, für die ein Effekt sich neu aufbaut, etwa die Raumgröße des Reverbs. Regler der Instrumente folgen, wenn sie gebraucht werden.
+
 ### MIDI-Dateien
 
 Lesen und Schreiben ist eigener Code (`src/core/midi.ts`), etwa 250 Zeilen ohne Abhängigkeit. Der Export schreibt, was man hört: Rolls ausgeschrieben, Swing eingerechnet. Zufall gehört nicht in eine Notendatei, dort stehen alle Noten. Schlagzeug geht auf Kanal 10 mit den üblichen General-MIDI-Tasten, und `src/library/generalMidi.ts` ordnet diese Tasten beim Import wieder Sounds zu. Dieselbe Datei übersetzt die 128 General-MIDI-Instrumente in beide Richtungen: Eine Geigenstimme kommt als Geige herein und geht als Geige hinaus.
@@ -262,6 +274,7 @@ Bewusst weggelassen: Router, UI-Bibliothek, Drag-and-drop-Bibliothek. Die drei B
 - `tests/unit`: Arrangement und Song-Wiedergabe, Samples beschreiben, stimmen, schneiden und speichern, WAV schreiben, Noten bearbeiten, Akkorde in allen Tonarten, MIDI lesen und schreiben, Tempo und Swing, Raster, Rolls, Zufall, Quantisieren, Kits, Notensammlung über Loopgrenzen, Befehle, Verlauf, Speichern, Dateiformat, Limiter, alle Sounds und Vorlagen.
 - `tests/e2e/audio.spec.ts`: rendert echtes Audio und misst die Samples (Raster, Swing, Rolls, Triolen, Tonhöhe, Notenlänge, Glide, Schnitt, Loop, Umkehrung, Pan, Mute, Solo, Choke, Pegel) und beobachtet die laufende Engine.
 - `tests/e2e/effects.spec.ts`: schickt Testtöne durch echte Kanalzüge und misst, was herauskommt: Frequenzgang gegen die gezeichnete Kurve, Kompression in dB, Echos auf das Sample, Nachhallzeit, Laufzeitausgleich, Sends, Gruppen, Solo, Sidechain.
+- `tests/e2e/automation.spec.ts`: misst, dass jeder automatisierbare Regler dort ankommt, wo der Mixer ihn hinstellen würde, dass Fahrten ohne Stufen klingen, und zeichnet Kurven mit der Maus.
 - `tests/e2e/mixer.spec.ts`: bedient den Mixer mit Maus und Tastatur und baut Effekte um, während der Beat läuft.
 - `tests/e2e/song.spec.ts`: rendert ganze Songs und prüft, dass jeder Clip auf das Sample genau einsetzt, und beobachtet den laufenden Song samt Loop, Sprung und Mute.
 - `tests/e2e/arrangement.spec.ts`: platziert, zieht, schneidet und gruppiert mit Maus und Tastatur.

@@ -1,3 +1,4 @@
+import { hasKnob } from './automation'
 import { repairMixer } from './mixer'
 import { projectSchema, SCHEMA_VERSION, type Clip, type Project, type Row } from './schema'
 
@@ -122,6 +123,8 @@ const migrations: Record<number, (doc: Raw) => Raw> = {
       master: { ...(isRecord(doc.master) ? doc.master : {}), effects: [] },
     }
   },
+  // Automation is a new kind of clip. What was there before stays as it is.
+  6: (doc) => ({ ...doc, schemaVersion: 7 }),
 }
 
 const CHANNEL_IN_6 = {
@@ -225,7 +228,8 @@ export function parseProject(raw: unknown): Project {
 }
 
 /** Leftovers of things that no longer exist would be invisible and undeletable. */
-const dropOrphans = (project: Project): Project => repairMixer(dropLostClips(dropLostNotes(project)))
+const dropOrphans = (project: Project): Project =>
+  dropLostAutomation(repairMixer(dropLostClips(dropLostNotes(project))))
 
 function dropLostClips(project: Project): Project {
   const { arrangement, patterns } = project
@@ -233,7 +237,7 @@ function dropLostClips(project: Project): Project {
   const groups = new Set(arrangement.groups.map((g) => g.id))
   const known = new Set(patterns.map((p) => p.id))
   const isFine = (clip: Clip) =>
-    rows.has(clip.rowId) && (clip.type === 'audio' || known.has(clip.patternId))
+    rows.has(clip.rowId) && (clip.type !== 'pattern' || known.has(clip.patternId))
   const isLost = ({ groupId }: Row) => groupId !== null && !groups.has(groupId)
   if (arrangement.clips.every(isFine) && !arrangement.rows.some(isLost)) return project
   return {
@@ -244,6 +248,14 @@ function dropLostClips(project: Project): Project {
       clips: arrangement.clips.filter(isFine),
     },
   }
+}
+
+function dropLostAutomation(project: Project): Project {
+  const { arrangement } = project
+  const clips = arrangement.clips.filter((c) => c.type !== 'automation' || hasKnob(project, c))
+  return clips.length === arrangement.clips.length
+    ? project
+    : { ...project, arrangement: { ...arrangement, clips } }
 }
 
 function dropLostNotes(project: Project): Project {

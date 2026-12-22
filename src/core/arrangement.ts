@@ -242,6 +242,8 @@ function withStart(project: Project, clip: Clip, start: number): Clip {
     const size = pattern ? patternTicks(pattern, project.timeSignature) : clip.length
     return { ...clip, start, length: clip.length - by, offset: wrap(clip.offset + by, size) }
   }
+  if (clip.type === 'automation')
+    return { ...clip, start, length: clip.length - by, offset: clip.offset + by }
   const seconds = ticksToSeconds(by, project.bpm)
   return fitFades({
     ...clip,
@@ -253,7 +255,7 @@ function withStart(project: Project, clip: Clip, start: number): Clip {
 
 function withEnd(project: Project, clip: Clip, end: number): Clip {
   const length = end - clip.start
-  if (clip.type === 'pattern') return { ...clip, length }
+  if (clip.type !== 'audio') return { ...clip, length }
   const seconds = Math.min(ticksToSeconds(length, project.bpm), clip.whole - clip.offset)
   return fitFades({ ...clip, seconds })
 }

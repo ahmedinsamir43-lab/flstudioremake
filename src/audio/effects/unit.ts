@@ -9,6 +9,10 @@ const SMOOTH = 0.008
  */
 export class Mover {
   private readonly goals = new WeakMap<AudioParam, number>()
+  /** When the last move of a parameter begins. */
+  private readonly moves = new WeakMap<AudioParam, number>()
+  /** Set while automation hands over what happens a little later. */
+  private time: number | null = null
   private readonly isLive: boolean
 
   constructor(private readonly ctx: BaseAudioContext) {
@@ -19,8 +23,25 @@ export class Mover {
     const goal = this.goals.get(param)
     if (goal === value) return
     this.goals.set(param, value)
-    if (goal === undefined || !this.isLive) param.value = value
-    else param.setTargetAtTime(value, this.ctx.currentTime, SMOOTH)
+    if (goal === undefined || (!this.isLive && this.time === null)) {
+      param.value = value
+      return
+    }
+    const at = this.time ?? this.ctx.currentTime
+    // What was planned for later must not undo what is wanted now.
+    if ((this.moves.get(param) ?? 0) > at) param.cancelScheduledValues(at)
+    param.setTargetAtTime(value, at, SMOOTH)
+    this.moves.set(param, at)
+  }
+
+  /** Whatever `fn` moves begins to move at `time`. */
+  at(time: number, fn: () => void): void {
+    this.time = time
+    try {
+      fn()
+    } finally {
+      this.time = null
+    }
   }
 }
 

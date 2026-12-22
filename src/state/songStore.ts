@@ -15,6 +15,8 @@ interface SongState {
   rowHeight: number
   /** What stays where it is on the screen with the next zoom. Null is the middle. */
   anchor: { tick: number; x: number } | null
+  /** The point of a curve that is being dragged. */
+  held: { clipId: string; index: number } | null
 }
 
 const NOTHING: ReadonlySet<string> = new Set()
@@ -27,6 +29,7 @@ export const useSong = create<SongState>()(() => ({
   scale: 0,
   rowHeight: 52,
   anchor: null,
+  held: null,
 }))
 
 export const setSong = (patch: Partial<SongState>) => useSong.setState(patch)

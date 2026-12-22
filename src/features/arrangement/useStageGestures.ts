@@ -9,14 +9,24 @@ import {
   resizeClips,
   splitClips,
 } from '../../core/arrangement'
+import {
+  curveAt,
+  insertPoint,
+  knobOf,
+  placeIn,
+  placeOfPoint,
+  removePoint,
+  setPoint,
+  valueIn,
+} from '../../core/automation'
 import { newId } from '../../core/id'
-import type { Clip } from '../../core/schema'
+import type { AutomationClip, Clip } from '../../core/schema'
 import { clipEnd, findClip } from '../../core/song'
 import { clamp } from '../../core/timing'
 import { edit, selectActivePattern, selectPattern, tryOut, useProject } from '../../state/projectStore'
 import { selectClips, setSong, useSong } from '../../state/songStore'
 import { announce } from '../../ui/hint'
-import { headWidth, lanesOf, rowAt, type Lane, type RowLane } from './layout'
+import { curveBox, headWidth, lanesOf, rowAt, type Lane, type RowLane } from './layout'
 
 /** Movement in pixels before a press becomes a drag. */
 const SLOP = 4
@@ -34,13 +44,17 @@ interface Point {
   height: number
   /** Alt ignores the grid. */
   free: boolean
+  /** Shift makes small steps. */
+  fine: boolean
 }
+
+type Hand = Pick<globalThis.PointerEvent, 'clientX' | 'clientY' | 'altKey' | 'shiftKey'>
 
 interface Drag {
   pointerId: number
   origin: Point
   moved: boolean
-  last: { clientX: number; clientY: number; altKey: boolean }
+  last: Hand
   onMove: (point: Point) => void
   /** `done` is false if the browser took the pointer away, to scroll for example. */
   onEnd?: (moved: boolean, done: boolean) => void
@@ -50,6 +64,12 @@ type Box = RefObject<HTMLDivElement | null>
 
 const snapTo = (tick: number, snap: number, free: boolean) =>
   free || snap === 1 ? Math.round(tick) : Math.round(tick / snap) * snap
+
+/** Points of a curve may be closer than clips: the finest grid whose lines can be told apart. */
+const pointGrid = () =>
+  useSong.getState().snap === 'off'
+    ? 1
+    : ([120, 240, 480, 960].find((ticks) => ticks * useSong.getState().scale >= 8) ?? 1920)
 
 const currentLanes = (): Lane[] => {
   const { project } = useProject.getState()
@@ -66,7 +86,7 @@ export function useStageGestures(stage: Box, scroller: Box) {
   const scrolling = useRef(0)
   useEffect(() => () => cancelAnimationFrame(scrolling.current), [])
 
-  const pointOf = ({ clientX, clientY, altKey }: Drag['last']): Point => {
+  const pointOf = ({ clientX, clientY, altKey, shiftKey }: Hand): Point => {
     const box = stage.current!.getBoundingClientRect()
     return {
       x: clientX,
@@ -74,6 +94,7 @@ export function useStageGestures(stage: Box, scroller: Box) {
       tick: Math.max(0, (clientX - box.left) / useSong.getState().scale),
       height: clientY - box.top,
       free: altKey,
+      fine: shiftKey,
     }
   }
 
@@ -98,7 +119,8 @@ export function useStageGestures(stage: Box, scroller: Box) {
   }
 
   const start = (event: PointerEvent<HTMLElement>, gesture: Pick<Drag, 'onMove' | 'onEnd'>) => {
-    const last = { clientX: event.clientX, clientY: event.clientY, altKey: event.altKey }
+    const { clientX, clientY, altKey, shiftKey } = event
+    const last = { clientX, clientY, altKey, shiftKey }
     // A finger is captured by the browser itself, which may still decide that it scrolls.
     if (event.pointerType !== 'touch') stage.current!.setPointerCapture(event.pointerId)
     drag.current = { pointerId: event.pointerId, origin: pointOf(last), moved: false, last, ...gesture }
@@ -206,6 +228,80 @@ export function useStageGestures(stage: Box, scroller: Box) {
     })
   }
 
+  /** Moves a point of a curve, or pulls a new one out of the line if there is none. */
+  const beginPoint = (
+    event: PointerEvent<HTMLElement>,
+    clip: AutomationClip,
+    lane: RowLane,
+    point: Point,
+    grabbed: number | null,
+  ) => {
+    const { project } = useProject.getState()
+    const spec = project && knobOf(project, clip.target)
+    if (!spec) return
+    selectClips([clip.id])
+    setSong({ rowId: lane.row.id })
+    const { points, offset, length } = clip
+    const pressed = clamp(Math.round(point.tick - clip.start), 0, length) + offset
+    const known = grabbed === null ? undefined : points[grabbed]
+    const from = known
+      ? { at: known.at, place: placeIn(spec, known.value) }
+      : { at: pressed, place: curveAt(spec, points, pressed) }
+    const index = grabbed ?? placeOfPoint(points, pressed)
+    const origin = clip.start - offset
+    const grid = pointGrid()
+    const { height } = curveBox(lane)
+    const key = `point-${newId()}`
+    start(event, {
+      onMove: (now) => {
+        const by = now.tick - point.tick
+        // Going straight up must not push a point to the next line of the grid.
+        const isStill = known && Math.abs(by) * useSong.getState().scale < SLOP
+        const at = isStill ? from.at : snapTo(origin + from.at + by, grid, now.free) - origin
+        const place = from.place - ((now.height - point.height) / height) * (now.fine ? 0.2 : 1)
+        tryOut(
+          'curve',
+          (p) =>
+            setPoint(known ? p : insertPoint(p, clip.id, pressed), clip.id, index, {
+              at: clamp(at, offset, offset + length),
+              value: valueIn(spec, place),
+            }),
+          key,
+        )
+        setSong({ held: { clipId: clip.id, index } })
+      },
+      onEnd: () => setSong({ held: null }),
+    })
+  }
+
+  /** Makes the line between two points bulge up or down. */
+  const beginBend = (
+    event: PointerEvent<HTMLElement>,
+    clip: AutomationClip,
+    lane: RowLane,
+    point: Point,
+  ) => {
+    const index = placeOfPoint(clip.points, point.tick - clip.start + clip.offset) - 1
+    const before = clip.points[index]
+    if (!before || index === clip.points.length - 1) return
+    selectClips([clip.id])
+    const { height } = curveBox(lane)
+    const key = `bend-${newId()}`
+    start(event, {
+      onMove: (now) => {
+        const bend = before.bend + ((point.height - now.height) / height) * 1.2
+        const next = Math.abs(bend) < 0.05 ? 0 : bend
+        tryOut('bend curve', (p) => setPoint(p, clip.id, index, { bend: next }), key)
+      },
+    })
+  }
+
+  /** Which point of a curve is under the pointer. */
+  const pointUnder = (target: EventTarget | null): number | null => {
+    const held = target instanceof Element && target.closest<HTMLElement>('[data-point]')?.dataset.point
+    return held ? Number(held) : null
+  }
+
   const beginErasing = (event: PointerEvent<HTMLElement>) => {
     const key = `erase-${newId()}`
     const eraseAt = (x: number, y: number) => {
@@ -279,12 +375,37 @@ export function useStageGestures(stage: Box, scroller: Box) {
     line.style.height = `${lane.height}px`
   }
 
+  /** A double-click takes a point away, or puts one where the pointer is. */
+  const onCurve = (clip: AutomationClip, target: Element | null, point: Point) => {
+    const held = pointUnder(target)
+    if (held !== null) {
+      edit('remove point', (p) => removePoint(p, clip.id, held))
+      return
+    }
+    const { project } = useProject.getState()
+    const spec = project && knobOf(project, clip.target)
+    const lane = currentLanes().find((l): l is RowLane => l.kind === 'row' && l.row.id === clip.rowId)
+    if (!spec || !lane) return
+    const box = curveBox(lane)
+    const at = snapTo(point.tick, pointGrid(), point.free) - clip.start + clip.offset
+    const value = valueIn(spec, 1 - (point.height - box.top) / box.height)
+    edit('add point', (p) =>
+      insertPoint(p, clip.id, clamp(at, clip.offset, clip.offset + clip.length), value),
+    )
+  }
+
   const gestures = {
     onPointerDown(event: PointerEvent<HTMLElement>) {
       if (drag.current) return
       const point = pointOf(event)
       const { tool } = useSong.getState()
-      if (event.button === 2) return beginErasing(event)
+      if (event.button === 2) {
+        const clip = clipUnder(event.target)
+        const held = pointUnder(event.target)
+        if (!clip || held === null) return beginErasing(event)
+        edit('remove point', (p) => removePoint(p, clip.id, held))
+        return
+      }
       if (event.button !== 0) return
       const clip = clipUnder(event.target)
       const lane = rowAt(currentLanes(), point.height)
@@ -297,6 +418,12 @@ export function useStageGestures(stage: Box, scroller: Box) {
       }
       if (clip) {
         const edge = (event.target as Element).closest<HTMLElement>('[data-edge]')?.dataset.edge
+        if (clip.type === 'automation') {
+          const held = pointUnder(event.target)
+          const isLine = (event.target as Element).matches('[data-line]')
+          if (isLine && event.altKey) return beginBend(event, clip, lane, point)
+          if (held !== null || isLine) return beginPoint(event, clip, lane, point, held)
+        }
         if (edge === 'start' || edge === 'end') return beginResizing(event, clip, edge, point)
         return beginMoving(event, clip, lane, point)
       }
@@ -310,7 +437,8 @@ export function useStageGestures(stage: Box, scroller: Box) {
       const current = drag.current
       if (!current) return showKnife(event)
       if (event.pointerId !== current.pointerId) return
-      current.last = { clientX: event.clientX, clientY: event.clientY, altKey: event.altKey }
+      const { clientX, clientY, altKey, shiftKey } = event
+      current.last = { clientX, clientY, altKey, shiftKey }
       const { x, y } = current.origin
       if (!current.moved && Math.hypot(event.clientX - x, event.clientY - y) < SLOP) return
       current.moved = true
@@ -332,8 +460,10 @@ export function useStageGestures(stage: Box, scroller: Box) {
     onContextMenu: (event: MouseEvent) => event.preventDefault(),
     onDoubleClick(event: MouseEvent<HTMLElement>) {
       // The stage holds the pointer since the press, so it is also the target of the click.
-      const clip = clipUnder(document.elementFromPoint(event.clientX, event.clientY))
+      const target = document.elementFromPoint(event.clientX, event.clientY)
+      const clip = clipUnder(target)
       if (!clip || useSong.getState().tool === 'cut') return
+      if (clip.type === 'automation') return onCurve(clip, target, pointOf(event))
       if (clip.id === placed.current.id && performance.now() - placed.current.at < PLACING) return
       openClip(clip.id)
     },

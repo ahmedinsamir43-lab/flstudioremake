@@ -158,6 +158,9 @@ function stretchArrangement(project: Project, by: number): Project {
               start: scale(clip.start),
               length: between(clip.start, clip.start + clip.length),
               offset: scale(clip.offset),
+              ...(clip.type === 'automation' && {
+                points: clip.points.map((point) => ({ ...point, at: scale(point.at) })),
+              }),
             },
       ),
       sections: sections.map((s) => ({
@@ -442,7 +445,7 @@ export function duplicatePattern(
 export function removePattern(project: Project, patternId: string): Project {
   if (project.patterns.length <= 1 || !findPattern(project, patternId)) return project
   const { arrangement } = project
-  const clips = arrangement.clips.filter((c) => c.type === 'audio' || c.patternId !== patternId)
+  const clips = arrangement.clips.filter((c) => c.type !== 'pattern' || c.patternId !== patternId)
   return {
     ...project,
     patterns: project.patterns.filter((p) => p.id !== patternId),

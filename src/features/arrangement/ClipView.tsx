@@ -3,6 +3,7 @@ import type { TrackColor } from '../../core/schema'
 import { cx } from '../../ui/cx'
 import { trackStyle } from '../../ui/force'
 import { useFinePeaks } from './finePeaks'
+import { NAME_HEIGHT } from './layout'
 import { waveOf } from './pictures'
 
 interface Props {
@@ -33,8 +34,6 @@ interface Props {
 
 /** Ticks as a length on the screen. Zooming only changes `--px`, no clip has to be drawn again. */
 export const px = (ticks: number) => `calc(${ticks} * var(--px))`
-
-const NAME_HEIGHT = 16
 
 /**
  * One clip. Has only plain values as props, so moving one does not redraw the

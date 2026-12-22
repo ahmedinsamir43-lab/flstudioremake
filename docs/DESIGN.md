@@ -72,7 +72,7 @@ In der Bibliothek und bei den Akkorden gilt dasselbe: **einmal drücken hört, d
 
 Die Hinweiszeile unten erklärt das Element unter dem Zeiger. Dadurch kommen die Bildschirme ohne Hilfetexte und Tooltips aus. Jedes neue Bedienelement bekommt ein `data-hint`.
 
-Im Mixer gilt für jeden Regler: ziehen ändert, Umschalt macht feiner, Doppelklick setzt zurück. Einmal auf den Namen eines Sends klicken schaltet ihn ein.
+Im Mixer gilt für jeden Regler: ziehen ändert, Umschalt macht feiner, Doppelklick setzt zurück, Rechtsklick automatisiert. Einmal auf den Namen eines Sends klicken schaltet ihn ein. Ein Punkt im Akzent neben einem Regler heißt: Den bewegt der Song.
 
 Bewegung gibt es nur, wenn sie etwas zeigt: Ein gespielter Schlag blitzt auf, der Playhead läuft mit. Alles andere wechselt in 140 ms.
 

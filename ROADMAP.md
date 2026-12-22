@@ -9,7 +9,7 @@ Jede Phase endet mit einer App, die startet, getestet ist und sich benutzen läs
 | 3 | Piano Roll, Synthesizer, Akkordhilfe, MIDI | **fertig** |
 | 4 | Sound Library mit eigenen Samples, Sample-Editor, 808 | **fertig** |
 | 5 | Arrangement und Song-Modus | **fertig** |
-| 6 | Mixer, Effekte, Automation | Mixer und Effekte **fertig**, Automation als Nächstes |
+| 6 | Mixer, Effekte, Automation | **fertig** |
 | 7 | Export: WAV, MP3, MIDI, Stems | geplant |
 | 8 | Assistent | geplant |
 
@@ -87,7 +87,7 @@ Ob ein Beat mit Rolls und Zufall nach dem Neuladen gleich klingt, prüft ein eig
 - [x] Offline-Rendering ganzer Songs in Stücken, damit lange Songs den Speicher nicht füllen
 - [x] Beide Demos sind fertige Songs
 
-Automation ist nach Phase 6 gewandert. Als Clip im Arrangement soll sie jeden Regler fahren können, und die meisten davon entstehen erst mit den Effekten.
+Automation ist nach Phase 6 gewandert, denn die meisten Regler, die sie fährt, sind erst mit den Effekten entstanden.
 
 ## Phase 6: Mixer
 
@@ -98,7 +98,7 @@ Automation ist nach Phase 6 gewandert. Als Clip im Arrangement soll sie jeden Re
 - [x] Mehrere Spuren können sich einen Kanal teilen
 - [x] Audio-Clips laufen über einen eigenen Kanal je Zeile
 - [x] Laufzeitausgleich, damit Effekte mit Vorausschau nichts verschieben
-- [ ] Automation als Clips für Lautstärke, Panorama und Effektregler
+- [x] Automation als Clips für Lautstärke, Panorama, Sends und jeden stufenlosen Effektregler
 
 ## Phase 7: Export
 

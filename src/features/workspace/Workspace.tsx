@@ -6,6 +6,7 @@ import { followView } from '../../app/transport'
 import { useProject } from '../../state/projectStore'
 import { updateSettings, useSettings } from '../../state/settingsStore'
 import { setView, useView } from '../../state/viewStore'
+import { ContextMenu } from '../../ui/ContextMenu'
 import { LibraryPanel } from '../library/LibraryPanel'
 import { SettingsDialog } from '../settings/SettingsDialog'
 import { MidiImportDialog } from './MidiImportDialog'
@@ -67,6 +68,7 @@ export function Workspace() {
         <main className="flex min-w-0 flex-1">{Stage && <Stage />}</main>
       </div>
       <StatusBar />
+      <ContextMenu />
       {dialog === 'details' && <ProjectDialog project={project} onClose={() => setDialog(null)} />}
       {midi && <MidiImportDialog file={midi} project={project} />}
       {shortcuts && <ShortcutsDialog onClose={() => setView({ shortcuts: false })} />}

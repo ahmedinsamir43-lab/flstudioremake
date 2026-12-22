@@ -1,3 +1,4 @@
+import { canFollow } from '../../core/automation'
 import { DELAY_LENGTHS, specsOf, type Effect, type ParamSpec } from '../../core/effects'
 import { canDuck, channelLabel, setEffectKey, setEffectParams, stripOrder } from '../../core/mixer'
 import type { Project } from '../../core/schema'
@@ -9,6 +10,7 @@ import { Knob } from '../../ui/Knob'
 import { Knobs, Toggle } from '../instrument/Toggle'
 import { EQ_LABELS, EQ_PARAMS } from './bands'
 import { formatParam } from './format'
+import { useAutomatable } from './useAutomatable'
 
 interface Props {
   project: Project
@@ -59,6 +61,7 @@ const set = (channelId: string, effect: Effect, name: string, label: string, val
 
 function Param({ channelId, effect, name, spec, label = spec.label }: ParamProps) {
   const value = (effect.params as Record<string, number>)[name]!
+  const automatable = useAutomatable(channelId)
   if (spec.unit === 'switch') {
     return (
       <Toggle
@@ -81,6 +84,7 @@ function Param({ channelId, effect, name, spec, label = spec.label }: ParamProps
       origin={spec.origin}
       defaultValue={spec.initial}
       format={(v) => formatParam(spec, v)}
+      {...(canFollow(spec) && automatable(effect.id, name))}
       onChange={(next, gesture) => set(channelId, effect, name, spec.label, next, gesture)}
     />
   )

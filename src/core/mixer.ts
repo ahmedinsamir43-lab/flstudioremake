@@ -12,6 +12,8 @@ import {
   CHANNELS_MAX,
   EFFECTS_MAX,
   GAIN_MIN_DB,
+  type Arrangement,
+  type AutomationTarget,
   type MixerChannel,
   type Project,
   type TrackColor,
@@ -244,6 +246,12 @@ export const ensureChannel = (project: Project, id: string): Project =>
     ? project
     : setMixer(project, [...project.mixer, createChannel('insert', { id })])
 
+/** A knob that is gone takes the clips along that move it. */
+function dropAutomation({ arrangement }: Project, isGone: (target: AutomationTarget) => boolean): Arrangement {
+  const clips = arrangement.clips.filter((c) => c.type !== 'automation' || !isGone(c.target))
+  return clips.length === arrangement.clips.length ? arrangement : { ...arrangement, clips }
+}
+
 /** Lets nothing point at a channel that is gone. */
 function forget(project: Project, id: string): Project {
   const listens = (effect: Effect) => effect.type === 'compressor' && effect.key === id
@@ -254,6 +262,7 @@ function forget(project: Project, id: string): Project {
   const gone = findChannel(project, id)
   return {
     ...project,
+    arrangement: dropAutomation(project, (t) => t.channelId === id || t.param === id),
     master: { ...project.master, effects: deafen(project.master.effects) },
     mixer: project.mixer
       .filter((c) => c.id !== id)
@@ -296,7 +305,7 @@ export function addChannel(
   return { project: setMixer(project, [...project.mixer, channel]), channel }
 }
 
-type ChannelPatch = Partial<Pick<MixerChannel, 'name' | 'color' | 'gainDb' | 'pan' | 'mute' | 'solo'>>
+type ChannelPatch = Partial<Omit<MixerChannel, 'id' | 'kind' | 'output' | 'effects'>>
 
 export const updateMixerChannel = (project: Project, id: string, patch: ChannelPatch): Project =>
   mapChannel(project, id, (channel) => ({ ...channel, ...patch }))
@@ -421,11 +430,15 @@ export const insertEffect = (
     effects.length >= EFFECTS_MAX ? effects : effects.toSpliced(Math.min(at, effects.length), 0, effect),
   )
 
-export const removeEffect = (project: Project, channelId: string, effectId: string): Project =>
-  mapEffects(project, channelId, (effects) => {
+export function removeEffect(project: Project, channelId: string, effectId: string): Project {
+  const next = mapEffects(project, channelId, (effects) => {
     const rest = effects.filter((e) => e.id !== effectId)
     return rest.length === effects.length ? effects : rest
   })
+  return next === project
+    ? project
+    : { ...next, arrangement: dropAutomation(next, (t) => t.effectId === effectId) }
+}
 
 export const moveEffect = (project: Project, channelId: string, effectId: string, to: number): Project =>
   mapEffects(project, channelId, (effects) => {

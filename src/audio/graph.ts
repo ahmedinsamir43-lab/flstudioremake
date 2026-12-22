@@ -1,3 +1,4 @@
+import { withAutomation } from '../core/automation'
 import { createInstrument, findPattern } from '../core/commands'
 import { dbToGain } from '../core/gain'
 import type { AudioClip, Instrument, Note, Pattern, PatternClip, Project, Track } from '../core/schema'
@@ -77,9 +78,12 @@ export class PlaybackGraph {
   private readonly clips = new Map<string, ClipVoice>()
 
   private readonly ctx: BaseAudioContext
+  /** Up to where the song has moved the knobs. Null while they stand where the mixer has them. */
+  private automatedTo: number | null = null
 
   private constructor(
     private readonly context: UnitContext,
+    private readonly mover: Mover,
     private readonly bank: SampleBank,
   ) {
     const { ctx, hasWorklets } = context
@@ -94,12 +98,26 @@ export class PlaybackGraph {
     const [hasWorklets, quirks] = await Promise.all([loadWorklets(ctx), measureQuirks(ctx.sampleRate)])
     // An unlimited master is better than a silent one.
     if (!hasWorklets) console.warn('AudioWorklet is not available, the master runs without its limiter')
-    return new PlaybackGraph({ ctx, move: new Mover(ctx).to, hasWorklets, quirks }, bank)
+    const mover = new Mover(ctx)
+    return new PlaybackGraph({ ctx, move: mover.to, hasWorklets, quirks }, mover, bank)
+  }
+
+  /** Moves the knobs to where the song has them at `tick`, which is heard at `time`. */
+  automate(project: Project, tick: number, time: number): void {
+    this.automatedTo = tick
+    this.mover.at(time, () => this.mixer.sync(withAutomation(project, tick)))
+  }
+
+  /** Puts the knobs back to where the mixer has them. */
+  rest(project: Project): void {
+    if (this.automatedTo === null) return
+    this.automatedTo = null
+    this.mixer.sync(project)
   }
 
   /** Brings channels in line with the project without interrupting voices. */
   sync(project: Project): void {
-    this.mixer.sync(project)
+    this.mixer.sync(this.automatedTo === null ? project : withAutomation(project, this.automatedTo))
     const { move } = this.context
     const alive = new Set(project.tracks.map((t) => t.id))
     for (const [id, channel] of this.channels) {

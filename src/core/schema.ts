@@ -7,7 +7,7 @@ import { EFFECT_TYPES, initialParams, specsOf, type Effect, type EffectType } fr
  * Nothing in here may depend on the UI, on React or on Web Audio.
  */
 
-export const SCHEMA_VERSION = 6
+export const SCHEMA_VERSION = 7
 
 /** Ticks per quarter note. All musical positions are integers on this grid. */
 export const PPQ = 480
@@ -28,6 +28,8 @@ export const PATTERNS_MAX = 512
 export const BARS_MAX = 16
 export const ROWS_MAX = 128
 export const CLIPS_MAX = 8192
+/** Points on the curve of one automation clip. */
+export const POINTS_MAX = 1024
 export const SECTIONS_MAX = 256
 export const CHANNELS_MAX = 512
 /** In one channel. */
@@ -252,7 +254,42 @@ export const audioClipSchema = z.object({
   fadeOut: z.number().min(0),
 })
 
-export const clipSchema = z.discriminatedUnion('type', [patternClipSchema, audioClipSchema])
+/** A knob of the mixer. */
+export const automationTargetSchema = z.object({
+  /** A channel, or `master`. */
+  channelId: id,
+  /** Null for what every channel has: its volume, its pan and its sends. */
+  effectId: id.nullable(),
+  /** `gainDb`, `pan`, the return that a send goes to, or the name of a knob of the effect. */
+  param: z.string().min(1).max(64),
+})
+
+export const automationPointSchema = z.object({
+  /** Ticks after the origin of the curve. */
+  at: z.number().int(),
+  /** In the unit of the knob. */
+  value: z.number(),
+  /** How the line to the next point bulges, 0 is straight. */
+  bend: z.number().min(-1).max(1),
+})
+
+/** Moves a knob along a curve. See automation.ts. */
+export const automationClipSchema = z.object({
+  type: z.literal('automation'),
+  ...onRow,
+  length: tick.min(1),
+  /** Ticks from the origin of the curve to the start of the clip. Cutting a clip keeps its points. */
+  offset: z.number().int(),
+  target: automationTargetSchema,
+  /** In the order in which they come. */
+  points: z.array(automationPointSchema).min(1).max(POINTS_MAX),
+})
+
+export const clipSchema = z.discriminatedUnion('type', [
+  patternClipSchema,
+  audioClipSchema,
+  automationClipSchema,
+])
 
 /** A line of the arrangement. Any clip can lie on any row. */
 export const rowSchema = z.object({
@@ -380,6 +417,9 @@ export type Division = (typeof DIVISIONS)[number]
 export type Pattern = z.infer<typeof patternSchema>
 export type PatternClip = z.infer<typeof patternClipSchema>
 export type AudioClip = z.infer<typeof audioClipSchema>
+export type AutomationClip = z.infer<typeof automationClipSchema>
+export type AutomationTarget = z.infer<typeof automationTargetSchema>
+export type AutomationPoint = z.infer<typeof automationPointSchema>
 export type Clip = z.infer<typeof clipSchema>
 export type Row = z.infer<typeof rowSchema>
 export type RowGroup = z.infer<typeof rowGroupSchema>

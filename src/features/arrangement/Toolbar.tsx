@@ -21,8 +21,11 @@ import {
   newSection,
   splitAtPlayhead,
 } from '../../app/songActions'
+import { automate } from '../../app/automation'
 import { SECTION_KINDS, updateAudioClips } from '../../core/arrangement'
-import type { AudioClip, Clip, Project } from '../../core/schema'
+import { retarget, sameTarget, targetsOf } from '../../core/automation'
+import { channelLabel, MASTER, stripOrder } from '../../core/mixer'
+import type { AudioClip, AutomationClip, Clip, Project } from '../../core/schema'
 import { songTicks } from '../../core/song'
 import { ticksPerBar } from '../../core/timing'
 import { edit } from '../../state/projectStore'
@@ -141,7 +144,24 @@ export function Toolbar({ project }: { project: Project }) {
       >
         <Repeat1 {...ICON} />
       </IconButton>
-      {selected.length > 0 && <SelectionTools selected={selected} />}
+      <Menu
+        items={[...stripOrder(project).map((c) => c.id), MASTER].map((channelId) => ({
+          label: `${channelLabel(project, channelId)} volume`,
+          onSelect: () => automate({ channelId, effectId: null, param: 'gainDb' }),
+        }))}
+        trigger={(props) => (
+          <Button
+            variant="quiet"
+            className="h-8! px-2!"
+            data-hint="Let the song move a knob. Start with a volume here, or right-click any knob in the mixer"
+            {...props}
+          >
+            <Plus {...ICON} />
+            Automation
+          </Button>
+        )}
+      />
+      {selected.length > 0 && <SelectionTools project={project} selected={selected} />}
       <span className="min-w-2 flex-1" />
       <IconButton
         label="Zoom out"
@@ -164,7 +184,8 @@ export function Toolbar({ project }: { project: Project }) {
   )
 }
 
-function SelectionTools({ selected }: { selected: readonly Clip[] }) {
+function SelectionTools({ project, selected }: { project: Project; selected: readonly Clip[] }) {
+  const curve = selected.length === 1 && selected[0]!.type === 'automation' ? selected[0]! : null
   const audio = selected.filter(isAudio)
   const [first] = audio
   const ids = new Set(selected.map((c) => c.id))
@@ -201,6 +222,7 @@ function SelectionTools({ selected }: { selected: readonly Clip[] }) {
       <IconButton label="Delete" hint="Delete the selected clips (Delete)" onClick={deleteClips}>
         <Trash2 {...ICON} />
       </IconButton>
+      {curve?.type === 'automation' && <TargetChoice project={project} clip={curve} />}
       {first && (
         <>
           <Divider />
@@ -243,6 +265,45 @@ function SelectionTools({ selected }: { selected: readonly Clip[] }) {
         </>
       )}
     </div>
+  )
+}
+
+/** Which knob a curve moves. */
+function TargetChoice({ project, clip }: { project: Project; clip: AutomationClip }) {
+  const channels = [...stripOrder(project).map((c) => c.id), MASTER].map((id) => ({
+    id,
+    name: channelLabel(project, id),
+    targets: targetsOf(project, id),
+  }))
+  const all = channels.flatMap((c) => c.targets)
+  return (
+    <>
+      <Divider />
+      <label className="flex shrink-0 items-center gap-2 text-sm text-ink-3">
+        Moves
+        <Select
+          compact
+          label="Moves"
+          data-hint="The knob that this curve moves. The curve keeps its shape"
+          className="w-52"
+          value={all.findIndex((t) => sameTarget(t.target, clip.target))}
+          onChange={(event) => {
+            const next = all[Number(event.target.value)]
+            if (next) edit('automation target', (p) => retarget(p, clip.id, next.target))
+          }}
+        >
+          {channels.map(({ id, name, targets }) => (
+            <optgroup key={id} label={name}>
+              {targets.map((option) => (
+                <option key={option.label} value={all.indexOf(option)}>
+                  {`${name}: ${option.label}`}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </Select>
+      </label>
+    </>
   )
 }
 

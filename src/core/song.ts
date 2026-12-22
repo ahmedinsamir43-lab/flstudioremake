@@ -12,17 +12,20 @@ const audioTicks = (clip: AudioClip, bpm: number) =>
   Math.max(1, Math.round(secondsToTicks(clip.seconds, bpm)))
 
 export const clipLength = (project: Project, clip: Clip): number =>
-  clip.type === 'pattern' ? clip.length : audioTicks(clip, project.bpm)
+  clip.type === 'audio' ? audioTicks(clip, project.bpm) : clip.length
 
 export const clipEnd = (project: Project, clip: Clip): number => clip.start + clipLength(project, clip)
 
 export const findClip = (project: Project, id: string): Clip | undefined =>
   project.arrangement.clips.find((clip) => clip.id === id)
 
-/** Up to the end of the bar in which the last clip ends. 0 if there are no clips. */
+/** Up to the end of the bar in which the last sound ends. 0 if there are none. */
 export function songTicks(project: Project): number {
   const bar = ticksPerBar(project.timeSignature)
-  const end = project.arrangement.clips.reduce((last, clip) => Math.max(last, clipEnd(project, clip)), 0)
+  const end = project.arrangement.clips.reduce(
+    (last, clip) => (clip.type === 'automation' ? last : Math.max(last, clipEnd(project, clip))),
+    0,
+  )
   // The last breath of a recording does not need a bar of its own.
   return end === 0 ? 0 : Math.max(1, Math.ceil(end / bar - 1 / 32)) * bar
 }

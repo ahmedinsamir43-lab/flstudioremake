@@ -12,9 +12,11 @@ import {
   songContext,
 } from '../../app/songActions'
 import { engine } from '../../app/services'
+import { knobOf } from '../../core/automation'
 import { findPattern } from '../../core/commands'
+import { channelColor, findChannel } from '../../core/mixer'
 import { type Clip, type Pattern, type Project } from '../../core/schema'
-import { audibleRows, clipLength, songTicks } from '../../core/song'
+import { audibleRows, clipEnd, clipLength, songTicks } from '../../core/song'
 import { patternTicks, removeSwing, secondsToTicks, ticksPerBar, ticksPerBeat } from '../../core/timing'
 import { findSound } from '../../library/catalog'
 import { selectClips, setSong, useSong } from '../../state/songStore'
@@ -22,6 +24,8 @@ import { Button } from '../../ui/Button'
 import { cx } from '../../ui/cx'
 import { trackStyle } from '../../ui/force'
 import { holdsSound, soundIn } from '../library/dragSound'
+import { formatKnob } from '../mixer/format'
+import { AutomationClipView } from './AutomationClipView'
 import { ClipView, px } from './ClipView'
 import { draggedPattern, holdsPattern, patternIn } from './dragPattern'
 import {
@@ -59,7 +63,9 @@ interface Props {
 /** Last tick that anything in the arrangement reaches. */
 const lastTick = (project: Project) => {
   const { sections, loop } = project.arrangement
-  return Math.max(songTicks(project), loop?.end ?? 0, ...sections.map((s) => s.start + s.length))
+  const curves = project.arrangement.clips.filter((c) => c.type === 'automation')
+  const ends = curves.map((c) => clipEnd(project, c))
+  return Math.max(songTicks(project), loop?.end ?? 0, ...ends, ...sections.map((s) => s.start + s.length))
 }
 
 export function Stage({ project, pattern }: Props) {
@@ -287,6 +293,7 @@ interface PlacedProps {
 
 /** Works out what a clip looks like, for the view that only takes plain values. */
 function PlacedClip({ clip, lane, project, selected, silent }: PlacedProps) {
+  const held = useSong((s) => (s.held?.clipId === clip.id ? s.held.index : null))
   const shared = {
     id: clip.id,
     label: clipLabel(clip, project),
@@ -308,6 +315,20 @@ function PlacedClip({ clip, lane, project, selected, silent }: PlacedProps) {
         print={printOf(pattern, project.tracks, project.timeSignature)}
         pictureTicks={patternTicks(pattern, project.timeSignature)}
         pictureOffset={clip.offset}
+      />
+    )
+  }
+  if (clip.type === 'automation') {
+    const spec = knobOf(project, clip.target)
+    if (!spec) return null
+    const channel = findChannel(project, clip.target.channelId)
+    const { label, name, top, height } = shared
+    return (
+      <AutomationClipView
+        {...{ clip, label, name, spec, top, height, selected, silent }}
+        color={channel ? channelColor(project, channel) : 'ash'}
+        held={held}
+        heldText={held === null ? '' : formatKnob(spec, clip.target.param, clip.points[held]?.value ?? 0)}
       />
     )
   }

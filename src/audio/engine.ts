@@ -245,6 +245,7 @@ export class AudioEngine {
   }
 
   private apply(rig: Rig, project: Project): void {
+    if (this.state.status !== 'playing') rig.graph.rest(project)
     rig.graph.sync(project)
     rig.clock.bpm = project.bpm
     rig.graph.follow(project, this.pattern)
@@ -272,6 +273,7 @@ export class AudioEngine {
     // Loading takes a moment the first time. Stop or another start may have come first.
     if (this.stops !== stops || this.getState().status === 'playing') return
     const isSong = this.state.mode === 'song'
+    if (!isSong) this.rig.graph.rest(project)
     const from = this.state.status === 'paused' ? this.pausedAt : isSong ? this.cue : 0
     this.jumps = [{ at: from, shift: 0 }]
     this.seekTo = null
@@ -548,6 +550,8 @@ export class AudioEngine {
   private whenReady(track: Track, pitch: number, run: (rig: Rig) => void): void {
     const { rig } = this
     if (rig?.ctx.state === 'running' && rig.graph.isReady(track)) {
+      // A song that faded out left its fader down, and nobody would hear the hand.
+      if (this.project && this.state.status !== 'playing') rig.graph.rest(this.project)
       run(rig)
       return
     }
@@ -712,5 +716,7 @@ export class AudioEngine {
       if (Math.max(left, right) > INAUDIBLE_DB) this.keepAwake(3)
     }
     if (playing || this.upcomingHits.length || now < this.awakeUntil) this.runFrames()
+    // The knobs stay where the song left them until its last echo is gone.
+    else if (rig && project) rig.graph.rest(project)
   }
 }

@@ -7,6 +7,12 @@ export const LOOP_HEIGHT = 12
 export const RULER_HEIGHT = 22
 export const GROUP_HEIGHT = 26
 
+/** Space above and below a curve, so that points at its ends can be held. */
+export const CURVE_INSET = 5
+
+/** Height of the name on a clip. */
+export const NAME_HEIGHT = 16
+
 export const ROW_MIN = 34
 export const ROW_MAX = 120
 
@@ -78,6 +84,12 @@ export function rowAt(lanes: readonly Lane[], y: number): RowLane | null {
   const rows = lanes.filter((lane): lane is RowLane => lane.kind === 'row')
   return rows.find((lane) => y < lane.top + lane.height) ?? rows.at(-1) ?? null
 }
+
+/** Where a curve is drawn on its row. */
+export const curveBox = ({ top, height }: RowLane) => ({
+  top: top + 1 + NAME_HEIGHT + CURVE_INSET,
+  height: height - 2 - NAME_HEIGHT - 2 * CURVE_INSET,
+})
 
 /** Distance of the numbers in the ruler in bars, so that they do not run into each other. */
 export function numberEvery(barWidth: number): number {

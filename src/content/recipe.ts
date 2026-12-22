@@ -1,8 +1,9 @@
 import { createArrangement, createAudioClip, createPatternClip, putClips, SECTION_KINDS } from '../core/arrangement'
+import { createAutomationClip } from '../core/automation'
 import { createPattern, createTrack, defaultPitch, patternColor } from '../core/commands'
 import { createEffect, EFFECT_PRESETS, type Effect, type EffectType } from '../core/effects'
 import { newId } from '../core/id'
-import { createChannel, createReturns, duckUnder } from '../core/mixer'
+import { createChannel, createReturns, duckUnder, findChannel } from '../core/mixer'
 import {
   CHANCE_MAX,
   SCHEMA_VERSION,
@@ -88,6 +89,15 @@ export interface RecipeSong {
    * that leads in ends there instead of starting there.
    */
   effects?: readonly { sound: string; seconds: number; at: number; leadsIn?: boolean; gainDb?: number }[]
+  /** Knobs of effects that move. The points count bars from the start of the curve. */
+  curves?: readonly {
+    track: string
+    effect: EffectType
+    param: string
+    at: number
+    bars: number
+    points: readonly (readonly [bar: number, value: number, bend?: number])[]
+  }[]
 }
 
 interface Hit {
@@ -217,7 +227,26 @@ export function buildProject(recipe: Recipe, name = recipe.name): Project {
   for (const [slot, { duck }] of Object.entries(recipe.tracks)) {
     if (duck) project = duckUnder(project, channelOf(slot), channelOf(duck))
   }
-  return recipe.song ? arrange(project, recipe.song) : project
+  if (!recipe.song) return project
+  return addCurves(arrange(project, recipe.song), recipe.song, channelOf)
+}
+
+function addCurves(project: Project, { curves = [] }: RecipeSong, channelOf: (slot: string) => string): Project {
+  if (!curves.length) return project
+  const bar = ticksPerBar(project.timeSignature)
+  const [beat, fx, row, ...rest] = project.arrangement.rows as [Row, Row, Row, ...Row[]]
+  const clips = curves.map(({ track, effect: type, param, at, bars, points }) => {
+    const channelId = channelOf(track)
+    const effect = findChannel(project, channelId)?.effects.find((e) => e.type === type)
+    if (!effect) throw new Error(`The song of ${project.name} moves an unknown effect of ${track}`)
+    const target = { channelId, effectId: effect.id, param }
+    return {
+      ...createAutomationClip(project, target, row.id, at * bar, bars * bar),
+      points: points.map(([from, value, bend = 0]) => ({ at: from * bar, value, bend })),
+    }
+  })
+  const rows = [beat, fx, { ...row, name: 'Automation' }, ...rest]
+  return putClips({ ...project, arrangement: { ...project.arrangement, rows } }, clips)
 }
 
 function arrange(project: Project, { parts, effects = [] }: RecipeSong): Project {

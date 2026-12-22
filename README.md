@@ -98,6 +98,7 @@ Oben auf **Arrangement** wechseln. Hier liegen Patterns und Aufnahmen als Clips 
 - **Aufnahmen formen:** Ist ein Audio-Clip ausgewählt, stehen in der Leiste **Gain**, **Fade in** und **Fade out**.
 - **Eigene Fassung:** Alle Clips eines Patterns ändern sich gemeinsam. **Own pattern** in der Leiste gibt dem ausgewählten Clip eine eigene Kopie.
 - **Abschnitte:** **Section** legt Intro, Verse, Chorus, Bridge oder Outro als farbigen Bereich an. Aus dem Menü eines Abschnitts lässt er sich samt Inhalt verdoppeln oder herausschneiden, der Rest des Songs rückt nach.
+- **Regler fahren lassen:** **Automation** in der Leiste legt eine Kurve für die Lautstärke eines Kanals an. Jeden anderen Regler automatisiert ein Rechtsklick darauf im Mixer. An der Linie ziehen holt einen Punkt heraus, Alt biegt sie, Rechtsklick oder Doppelklick nimmt einen Punkt weg. Ist die Kurve ausgewählt, steht bei **Moves**, welchen Regler sie bewegt. Nach ihrem Ende bleibt der Regler stehen, wo er ist.
 - **Zeilen:** umbenennen, stumm schalten, solo hören, zu farbigen Gruppen zusammenfassen und einklappen.
 - **Wiederholen:** Im schmalen Streifen über den Taktzahlen einen Bereich ziehen. Ohne Bereich wiederholt sich der ganze Song.
 - **Springen:** Klick auf die Taktzahlen, auch während der Wiedergabe.
@@ -119,7 +120,7 @@ Oben auf **Mixer** wechseln. Jede Spur hat hier einen Kanal in ihrer Farbe: Effe
 - **Aufnahmen aus dem Arrangement** haben je Zeile einen eigenen Kanal.
 - **Tastatur:** `←` `→` wählt einen Kanal, `↑` `↓` macht ihn lauter oder leiser, mit Umschalt in größeren Schritten.
 
-Doppelklick stellt jeden Regler und Fader auf seinen Ausgangswert.
+Doppelklick stellt jeden Regler und Fader auf seinen Ausgangswert. Rechtsklick lässt ihn vom Song bewegen, siehe **Regler fahren lassen** oben. Solange der Song läuft, bewegt sich der Regler sichtbar mit, danach steht er wieder, wo du ihn hattest.
 
 ## Melodien und Akkorde
 

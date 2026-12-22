@@ -1,4 +1,5 @@
 import { Ellipsis, Plus } from 'lucide-react'
+import { automate } from '../../app/automation'
 import { memo } from 'react'
 import { deleteChannel, newChannel } from '../../app/mixerActions'
 import { EFFECT_INFO, type Effect } from '../../core/effects'
@@ -26,6 +27,7 @@ import { Menu } from '../../ui/Menu'
 import { formatPan } from '../instrument/knobs'
 import { AddEffect } from './AddEffect'
 import { LevelColumn } from './LevelColumn'
+import { useAutomatable } from './useAutomatable'
 
 /** A channel as others see it. */
 export interface Peer {
@@ -138,6 +140,9 @@ const isSameStrip = (before: StripProps, after: StripProps) =>
 export const Strip = memo(function Strip(props: StripProps) {
   const { channel, name, color, groupColor, silent, selected, openId, returns, groups, removable } = props
   const { id, kind, mute, solo, sends, effects } = channel
+  const automatable = useAutomatable(id)
+  const volume = automatable(null, 'gainDb')
+  const pan = automatable(null, 'pan')
   const patch = (label: string, next: Parameters<typeof updateMixerChannel>[2], key?: string) =>
     edit(label, (p) => updateMixerChannel(p, id, next), key)
 
@@ -174,6 +179,11 @@ export const Strip = memo(function Strip(props: StripProps) {
             ...(kind === 'return'
               ? []
               : [{ label: 'Put it into a new group', onSelect: () => newChannel('group', id) }]),
+            {
+              label: 'Automate volume',
+              hint: 'Gives the fader a curve in the arrangement',
+              onSelect: () => automate({ channelId: id, effectId: null, param: 'gainDb' }),
+            },
             {
               label: kind === 'insert' ? 'Remove unused channel' : `Remove ${kind}`,
               danger: true,
@@ -228,6 +238,7 @@ export const Strip = memo(function Strip(props: StripProps) {
                   step={0.5}
                   defaultValue={GAIN_MIN_DB}
                   format={formatDb}
+                  {...automatable(null, target.id)}
                   onChange={set}
                 />
                 <button
@@ -261,6 +272,7 @@ export const Strip = memo(function Strip(props: StripProps) {
           origin={0}
           defaultValue={0}
           format={formatPan}
+          {...pan}
           onChange={(pan, key) => patch('pan', { pan }, key)}
         />
         <span className="tabular truncate text-xs text-ink-3">{formatPan(channel.pan)}</span>
@@ -298,6 +310,7 @@ export const Strip = memo(function Strip(props: StripProps) {
           channelId={id}
           name={name}
           gainDb={channel.gainDb}
+          {...volume}
           onChange={(gainDb, key) => patch('volume', { gainDb }, key)}
         />
       </div>
@@ -337,6 +350,7 @@ interface MasterProps {
 
 export const MasterStrip = memo(function MasterStrip(props: MasterProps) {
   const { gainDb, effects, selected, openId, returnCount } = props
+  const automatable = useAutomatable(MASTER)
   return (
     <section
       aria-label="Master"
@@ -363,6 +377,7 @@ export const MasterStrip = memo(function MasterStrip(props: MasterProps) {
           channelId={MASTER}
           name="Master"
           gainDb={gainDb}
+          {...automatable(null, 'gainDb')}
           onChange={(next, key) => edit('master volume', (p) => updateMaster(p, { gainDb: next }), key)}
         />
       </div>

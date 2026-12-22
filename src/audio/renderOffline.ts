@@ -1,3 +1,4 @@
+import { withAutomation } from '../core/automation'
 import type { Pattern, Project } from '../core/schema'
 import { collectNotes } from '../core/sequence'
 import { songTicks } from '../core/song'
@@ -34,6 +35,8 @@ async function render(
   ticks: number,
   { sampleRate = 44100, tail = 1.5, read = unreadable }: RenderOptions,
   perform: (graph: PlaybackGraph, time: number, from: number, to: number) => void,
+  /** How the mixer stands when the first sample is heard. */
+  start = project,
 ): Promise<AudioBuffer> {
   const tickSeconds = secondsPerTick(project.bpm)
   const ctx = new OfflineAudioContext(
@@ -46,7 +49,7 @@ async function render(
   })
   await bank.loadAll(samplesOf(project))
   const graph = await PlaybackGraph.create(ctx, bank)
-  graph.sync(project)
+  graph.sync(start)
 
   // Firefox cannot stop on the way, there everything has to be known before the start.
   const size = typeof ctx.suspend === 'function' ? Math.ceil(PIECE / tickSeconds) : ticks
@@ -90,7 +93,17 @@ export function renderSong(
   project: Project,
   { from: first = 0, to: last = songTicks(project), ...options }: RenderOptions & { from?: number; to?: number } = {},
 ): Promise<AudioBuffer> {
-  return render(project, Math.max(0, last - first), options, (graph, time, from, to) =>
-    performSong(graph, project, { time, from: first + from, to: first + to, joins: from === 0 && first > 0 }),
+  return render(
+    project,
+    Math.max(0, last - first),
+    options,
+    (graph, time, from, to) =>
+      performSong(graph, project, {
+        time,
+        from: first + from,
+        to: first + to,
+        joins: from === 0 && first > 0,
+      }),
+    withAutomation(project, first),
   )
 }

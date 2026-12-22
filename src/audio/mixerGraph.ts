@@ -167,8 +167,8 @@ export class MixerGraph {
       if (before && (needsGain || needsWait)) this.unlink(strip, path)
       if (needsGain) {
         path.gain = stereo(ctx)
-        // A new way opens gently, one that was there closes gently.
-        if (isLive(ctx)) move(path.gain.gain, before ? 1 : 0)
+        // A new way opens gently, one that was there goes on from where it was.
+        if (isLive(ctx) || before) move(path.gain.gain, before ? 1 : 0)
       }
       if (needsWait) path.wait = new DelayNode(ctx, { maxDelayTime: LONGEST_WAIT })
       if (path.gain) move(path.gain.gain, gain)

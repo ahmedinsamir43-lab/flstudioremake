@@ -394,6 +394,7 @@ export const EFFECT_PRESETS: Record<EffectType, readonly EffectPreset[]> = {
   }),
   filter: define('filter', {
     'Low-pass': {},
+    Open: { cutoff: 20000, resonance: 0.1 },
     'Under water': { cutoff: 380, resonance: 0.25 },
     'High-pass': { shape: 1, cutoff: 350, resonance: 0.1 },
     Radio: { shape: 2, cutoff: 1500, resonance: 0.25, steep: 0 },

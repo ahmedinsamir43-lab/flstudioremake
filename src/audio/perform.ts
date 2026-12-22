@@ -1,3 +1,4 @@
+import { hasAutomation } from '../core/automation'
 import type { Project, Track } from '../core/schema'
 import type { ScheduledNote } from '../core/sequence'
 import { collectAudio, collectSong, collectSongHeld } from '../core/song'
@@ -6,6 +7,9 @@ import type { PlaybackGraph } from './graph'
 
 /** A drum that was hit before the start is over, a chord that is held is not. */
 export const canJoin = ({ instrument }: Track) => instrument.type === 'synth' || instrument.gate
+
+/** Seconds between two places of a knob that moves. The graph glides from one to the next. */
+const AUTOMATION_STEP = 0.01
 
 /** A stretch of the song and the context time at which it begins. */
 export interface Stretch {
@@ -27,6 +31,12 @@ export function performSong(
   onNote: (note: ScheduledNote, at: number, seconds: number) => void = () => {},
 ): void {
   const tickSeconds = secondsPerTick(project.bpm)
+  if (hasAutomation(project)) {
+    const step = Math.max(1, Math.round(AUTOMATION_STEP / tickSeconds))
+    for (let tick = from; tick < to; tick += step) {
+      graph.automate(project, tick, time + (tick - from) * tickSeconds)
+    }
+  } else graph.rest(project)
   graph.playClips(
     collectAudio(project, from, to).map(({ clip, channelId, offset, into }) => ({
       clip,

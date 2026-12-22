@@ -13,6 +13,7 @@ import {
   setLoop,
   splitClips,
 } from '../core/arrangement'
+import { hasKnob, targetLabel } from '../core/automation'
 import { findPattern } from '../core/commands'
 import { newId } from '../core/id'
 import type { Clip, PatternClip, Project, TrackColor } from '../core/schema'
@@ -69,7 +70,9 @@ export function clipLabel(clip: Clip, project: Project): string {
 export const nameOf = (clip: Clip, project: Project): string =>
   clip.type === 'pattern'
     ? (findPattern(project, clip.patternId)?.name ?? '')
-    : (findSound(clip.soundId)?.name ?? 'Missing sample')
+    : clip.type === 'audio'
+      ? (findSound(clip.soundId)?.name ?? 'Missing sample')
+      : targetLabel(project, clip.target)
 
 // Placing
 
@@ -248,7 +251,11 @@ export function pasteClips(): void {
   const at = Math.floor(engine.songPosition / context.snap) * context.snap
   const { rows } = context.project.arrangement
   const { clips, start } = clipboard
-  const usable = clips.filter((c) => c.type === 'audio' || findPattern(context.project, c.patternId))
+  const isKnown = (c: Clip) =>
+    c.type === 'pattern'
+      ? findPattern(context.project, c.patternId) !== undefined
+      : c.type === 'audio' || hasKnob(context.project, c)
+  const usable = clips.filter(isKnown)
   const copies = usable.map((c) => ({
     ...c,
     id: newId(),
@@ -256,7 +263,7 @@ export function pasteClips(): void {
     rowId: rows.some((r) => r.id === c.rowId) ? c.rowId : context.rowId,
   }))
   if (!copies.length) {
-    announce('The copied patterns are not in this project')
+    announce('What the copied clips play is not in this project')
     return
   }
   edit('paste clips', (p) => putClips(p, copies))
@@ -402,5 +409,5 @@ export function openClip(id: string): void {
   if (clip.type === 'pattern') {
     selectPattern(clip.patternId)
     openView(useView.getState().editor)
-  } else if (findSound(clip.soundId)?.group === 'own') editSample(clip.soundId)
+  } else if (clip.type === 'audio' && findSound(clip.soundId)?.group === 'own') editSample(clip.soundId)
 }

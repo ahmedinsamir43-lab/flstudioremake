@@ -23,7 +23,7 @@ export const demos: readonly Recipe[] = [
         sound: 'factory.synth.smoke',
         gainDb: -7,
         reverb: -14,
-        effects: [['eq', 'Room for vocals'], ['chorus', 'Soft']],
+        effects: [['eq', 'Room for vocals'], ['filter', 'Open'], ['chorus', 'Soft']],
         duck: 'kick',
       },
       fx: { name: 'Quench', sound: 'factory.fx.quench', gainDb: -10 },
@@ -147,6 +147,11 @@ export const demos: readonly Recipe[] = [
         { sound: 'factory.fx.drop-hammer', seconds: 2.6, at: 12, gainDb: -6 },
         { sound: 'factory.fx.bellows', seconds: 2, at: 28, leadsIn: true, gainDb: -8 },
         { sound: 'factory.fx.drop-hammer', seconds: 2.6, at: 28, gainDb: -6 },
+      ],
+      // The pad comes out of the dark and goes back into it.
+      curves: [
+        { track: 'pad', effect: 'filter', param: 'cutoff', at: 0, bars: 4, points: [[0, 180], [4, 20000]] },
+        { track: 'pad', effect: 'filter', param: 'cutoff', at: 36, bars: 4, points: [[0, 20000], [4, 150]] },
       ],
     },
   },
