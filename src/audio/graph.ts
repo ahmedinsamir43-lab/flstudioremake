@@ -1,18 +1,27 @@
-import { dbToGain, velocityToGain } from '../core/gain'
-import type { Note, Project, Track } from '../core/schema'
+import { dbToGain } from '../core/gain'
+import type { Instrument, Note, Pattern, Project, Track } from '../core/schema'
 import { isAudible } from '../core/sequence'
 import { findSound } from '../library/catalog'
+import { playSample } from './instruments/sampler'
+import { playSynth, prepareSynth } from './instruments/synth'
+import type { Touch, Voice } from './instruments/voice'
 import type { SampleBank } from './sampleBank'
 import limiterUrl from './worklets/limiter.worklet.ts?worker&url'
 
 /** Time constant for parameter moves. Fast to the ear, slow enough not to zip. */
 const SMOOTH = 0.008
-const CHOKE = 0.006
+/** Notes one synthesizer may sound at once. The oldest makes room. */
+const POLYPHONY = 16
+/** Notes this close together in seconds count as played without a break, so they glide. */
+const LEGATO = 0.03
+/** How long a library sound is held when it is only listened to. */
+const AUDITION_SECONDS = 0.7
 
-interface Voice {
-  source: AudioBufferSourceNode
-  output: GainNode
-  startsAt: number
+interface Playing {
+  voice: Voice
+  trackId: string
+  /** Set for notes of the pattern, so an edit can find them. */
+  note: Pick<Note, 'id' | 'pitch'> | null
   /** Voices with the same key cut each other. */
   chokeKey: string | null
 }
@@ -20,7 +29,12 @@ interface Voice {
 interface Channel {
   input: GainNode
   panner: StereoPannerNode
+  instrument: Instrument
+  /** The latest note and when its key goes up. Glides start from it. */
+  last: { pitch: number; until: number } | null
 }
+
+const AUDITION = 'audition'
 
 /**
  * The signal path. Works on any BaseAudioContext, so what the speakers get and
@@ -33,7 +47,7 @@ export class PlaybackGraph {
   readonly output: AudioNode
   private readonly master: GainNode
   private readonly channels = new Map<string, Channel>()
-  private readonly voices = new Set<Voice>()
+  private readonly playing = new Set<Playing>()
 
   private constructor(
     private readonly ctx: BaseAudioContext,
@@ -74,113 +88,147 @@ export class PlaybackGraph {
     }
     for (const track of project.tracks) {
       const level = isAudible(project, track) ? dbToGain(track.channel.gainDb) : 0
+      const { instrument } = track
       const existing = this.channels.get(track.id)
+      if (instrument.type === 'synth' && existing?.instrument !== instrument) {
+        prepareSynth(this.ctx, instrument)
+      }
       if (existing) {
         this.set(existing.input.gain, level)
         this.set(existing.panner.pan, track.channel.pan)
+        if (existing.instrument !== instrument) {
+          existing.instrument = instrument
+          for (const p of this.playing) if (p.trackId === track.id) p.voice.update?.(instrument)
+        }
       } else {
         const input = new GainNode(this.ctx, { gain: level })
         const panner = new StereoPannerNode(this.ctx, { pan: track.channel.pan })
         input.connect(panner).connect(this.master)
-        this.channels.set(track.id, { input, panner })
+        this.channels.set(track.id, { input, panner, instrument, last: null })
       }
     }
   }
 
-  /** Starts a note at an absolute context time. Returns false if it cannot sound. */
-  play(track: Track, note: Pick<Note, 'pitch' | 'velocity'>, time: number): boolean {
+  /** Lets go of long notes that were moved to another pitch or deleted while they sound. */
+  follow(pattern: Pattern): void {
+    const now = this.ctx.currentTime
+    for (const { note, trackId, voice } of this.playing) {
+      if (!note || voice.startsAt > now) continue
+      const current = pattern.lanes[trackId]?.find((n) => n.id === note.id)
+      if (current?.pitch !== note.pitch) voice.release(now)
+    }
+  }
+
+  /** Whether a track can sound right away. Samples have to be loaded first. */
+  isReady({ instrument }: Track): boolean {
+    return instrument.type === 'synth' || this.bank.peek(instrument.soundId) !== undefined
+  }
+
+  /**
+   * Starts a note at an absolute context time. `seconds` is how long it is held,
+   * null for a key that somebody is still pressing. Returns null if the track
+   * cannot sound.
+   */
+  play(
+    track: Track,
+    note: Pick<Note, 'pitch' | 'velocity'> & { id?: string },
+    time: number,
+    seconds: number | null,
+  ): Voice | null {
     const channel = this.channels.get(track.id)
+    if (!channel) return null
     const { instrument } = track
-    const sound = findSound(instrument.soundId)
-    if (!channel || !sound) return false
     const chokeKey = track.chokeGroup
       ? `group:${track.chokeGroup}`
       : instrument.mono
         ? `track:${track.id}`
         : null
-    return this.start(instrument.soundId, channel.input, time, {
-      semitones: note.pitch - sound.rootPitch + instrument.tune,
-      gain: velocityToGain(note.velocity),
-      length: instrument.length,
+    const { pitch, velocity, id } = note
+    const at = Math.max(time, this.ctx.currentTime)
+    const { last } = channel
+    const from = instrument.mono && last && last.until > at - LEGATO ? last.pitch : null
+    if (instrument.type === 'synth') this.makeRoom(track.id, at)
+    const voice = this.start(instrument, { pitch, velocity, at, seconds }, channel.input, {
+      trackId: track.id,
+      note: id === undefined ? null : { id, pitch },
       chokeKey,
-    })
+    }, from)
+    if (voice) channel.last = { pitch, until: seconds === null ? Infinity : at + seconds }
+    return voice
   }
 
   /** Plays a library sound on its own, straight into the master. */
   audition(soundId: string, time: number): boolean {
-    const options = { semitones: 0, gain: 0.7, length: 1, chokeKey: 'audition' }
-    return this.start(soundId, this.master, time, options)
+    const sound = findSound(soundId)
+    if (!sound) return false
+    const instrument: Instrument = sound.patch
+      ? { type: 'synth', soundId, ...sound.patch }
+      : { type: 'sampler', soundId, tune: 0, length: 1, mono: false, gate: false }
+    const slow = sound.patch ? sound.patch.envelope.attack * 1.5 : 0
+    const touch: Touch = {
+      pitch: sound.rootPitch,
+      velocity: 105,
+      at: Math.max(time, this.ctx.currentTime),
+      seconds: AUDITION_SECONDS + slow,
+    }
+    const owner = { trackId: AUDITION, note: null, chokeKey: AUDITION }
+    return this.start(instrument, touch, this.master, owner) !== null
   }
 
   private start(
-    soundId: string,
+    instrument: Instrument,
+    touch: Touch,
     destination: AudioNode,
-    time: number,
-    o: { semitones: number; gain: number; length: number; chokeKey: string | null },
-  ): boolean {
-    const buffer = this.bank.peek(soundId)
-    if (!buffer) return false
-    const at = Math.max(time, this.ctx.currentTime)
-    if (o.chokeKey) this.choke(o.chokeKey, at)
-
-    const rate = 2 ** (o.semitones / 12)
-    const source = new AudioBufferSourceNode(this.ctx, { buffer, playbackRate: rate })
-    const envelope = new GainNode(this.ctx, { gain: o.gain })
-    const output = new GainNode(this.ctx)
-    source.connect(envelope).connect(output).connect(destination)
-    source.start(at)
-    if (o.length < 1) {
-      const seconds = (buffer.duration / rate) * o.length
-      const fadeFrom = at + seconds * 0.6
-      envelope.gain.setValueAtTime(o.gain, fadeFrom)
-      envelope.gain.setTargetAtTime(0, fadeFrom, seconds * 0.1)
-      source.stop(at + seconds)
+    owner: Omit<Playing, 'voice'>,
+    from: number | null = null,
+  ): Voice | null {
+    const { ctx } = this
+    // Assigned below. A voice cannot end before it has started.
+    let entry: Playing | null = null
+    const ended = () => {
+      if (!entry) return
+      entry.voice.output.disconnect()
+      this.playing.delete(entry)
     }
-    const voice: Voice = { source, output, startsAt: at, chokeKey: o.chokeKey }
-    // A hit played live can land before one that is already scheduled ahead.
-    const next = this.nextChoke(o.chokeKey, at)
-    if (next !== null) this.fade(voice, next)
-    this.voices.add(voice)
-    source.onended = () => {
-      output.disconnect()
-      this.voices.delete(voice)
+    let voice: Voice
+    if (instrument.type === 'synth') {
+      voice = playSynth(ctx, instrument, touch, ended, from)
+    } else {
+      const buffer = this.bank.peek(instrument.soundId)
+      const sound = findSound(instrument.soundId)
+      if (!buffer || !sound) return null
+      voice = playSample(ctx, buffer, sound.rootPitch, instrument, touch, ended)
     }
-    return true
+    const { chokeKey } = owner
+    if (chokeKey) {
+      for (const other of this.playing) {
+        if (other.chokeKey !== chokeKey) continue
+        if (other.voice.startsAt < touch.at) other.voice.cut(touch.at)
+        // A hit played live can land before one that is already scheduled ahead.
+        else if (other.voice.startsAt > touch.at) voice.cut(other.voice.startsAt)
+      }
+    }
+    voice.output.connect(destination)
+    entry = { voice, ...owner }
+    this.playing.add(entry)
+    return voice
   }
 
-  private choke(key: string, at: number): void {
-    for (const voice of this.voices) {
-      if (voice.chokeKey === key && voice.startsAt < at) this.fade(voice, at)
-    }
-  }
-
-  private nextChoke(key: string | null, after: number): number | null {
-    let next: number | null = null
-    if (key === null) return next
-    for (const voice of this.voices) {
-      if (voice.chokeKey !== key || voice.startsAt <= after) continue
-      next = next === null ? voice.startsAt : Math.min(next, voice.startsAt)
-    }
-    return next
-  }
-
-  private fade(voice: Voice, at: number): void {
-    voice.output.gain.setTargetAtTime(0, at, CHOKE)
-    voice.source.stop(at + CHOKE * 8)
+  private makeRoom(trackId: string, at: number): void {
+    const sounding = [...this.playing].filter(
+      (p) => p.trackId === trackId && p.voice.startsAt <= at && p.voice.endsAt > at,
+    )
+    sounding
+      .sort((a, b) => a.voice.startsAt - b.voice.startsAt)
+      .slice(0, Math.max(0, sounding.length - POLYPHONY + 1))
+      .forEach((p) => p.voice.cut(at))
   }
 
   /** Silences everything, including notes that were scheduled ahead. */
   silence(): void {
     const now = this.ctx.currentTime
-    this.cancelUpcoming()
-    for (const voice of this.voices) if (voice.startsAt <= now) this.fade(voice, now)
-  }
-
-  /** Drops notes that were scheduled ahead but lets ringing ones finish. */
-  cancelUpcoming(): void {
-    const now = this.ctx.currentTime
-    // A source that is stopped before it starts never makes a sound.
-    for (const voice of this.voices) if (voice.startsAt > now) voice.source.stop(now)
+    for (const { voice } of this.playing) voice.cut(now)
+    for (const channel of this.channels.values()) channel.last = null
   }
 
   private set(param: AudioParam, value: number): void {

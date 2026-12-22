@@ -15,6 +15,7 @@ import { findSound } from '../../library/catalog'
 import { edit } from '../../state/projectStore'
 import { Button } from '../../ui/Button'
 import { Segmented, Select } from '../../ui/controls'
+import { trackStyle } from '../../ui/force'
 import { HEAD_WIDTH, type Grid } from './geometry'
 import { Lane, LANE_MODES, type LaneModeId } from './Lane'
 import { SoundPanel } from './SoundPanel'
@@ -55,6 +56,7 @@ export function LaneEditor({ project, pattern, track, notes, grid, lane }: Props
     <section
       aria-label={`${track.name} details`}
       className="sticky bottom-0 z-20 flex border-t border-line-strong bg-panel"
+      style={trackStyle(track.color)}
     >
       <SoundPanel track={track} />
       <div className="flex min-w-0 flex-1 flex-col">

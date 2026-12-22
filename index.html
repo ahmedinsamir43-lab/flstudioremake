@@ -10,10 +10,10 @@
       // Before first paint, so the page never flashes in the wrong theme.
       try {
         const saved = JSON.parse(localStorage.getItem('beatforge.settings') || '{}').theme
-        const night = saved === 'night' || (saved !== 'day' && matchMedia('(prefers-color-scheme: dark)').matches)
+        const night = saved === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : saved !== 'day'
         document.documentElement.dataset.theme = night ? 'night' : 'day'
       } catch {
-        document.documentElement.dataset.theme = 'day'
+        document.documentElement.dataset.theme = 'night'
       }
     </script>
   </head>

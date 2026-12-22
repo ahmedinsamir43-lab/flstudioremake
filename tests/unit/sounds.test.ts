@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { allSounds, findSound, neighbourSound, searchSounds } from '../../src/library/catalog'
+import { createInstrument } from '../../src/core/commands'
+import { instrumentSchema } from '../../src/core/schema'
+import { allSounds, findSound, neighbourSound, searchSounds, type Sound } from '../../src/library/catalog'
 import { midiToHz } from '../../src/library/dsp/tonal'
+import { contourOf } from '../../src/library/peaks'
 
 const SAMPLE_RATE = 44100
 
@@ -26,15 +29,22 @@ function fundamental(data: Float32Array, from: number, expected: number): number
   return SAMPLE_RATE / (best + (l - r) / (2 * (l - 2 * c + r)))
 }
 
+/** Patches have no samples, they are tested with the synthesizer. */
+const rendered = allSounds.filter((s) => s.source.kind === 'code')
+function render(sound: Sound, sampleRate: number): Float32Array {
+  if (sound.source.kind !== 'code') throw new Error(`${sound.id} is not rendered`)
+  return sound.source.render(sampleRate)
+}
+
 describe('factory sounds', () => {
   it('has unique ids', () => {
     expect(new Set(allSounds.map((s) => s.id)).size).toBe(allSounds.length)
   })
 
-  it.each(allSounds.map((s) => [`${s.category} / ${s.name}`, s] as const))(
+  it.each(rendered.map((s) => [`${s.category} / ${s.name}`, s] as const))(
     '%s is audible, clean and ends in silence',
     (_label, sound) => {
-      const data = sound.source.render(SAMPLE_RATE)
+      const data = render(sound, SAMPLE_RATE)
       let peak = 0
       let sum = 0
       let energy = 0
@@ -54,11 +64,11 @@ describe('factory sounds', () => {
   )
 
   it.each(
-    allSounds
+    rendered
       .filter((s) => s.pitched && s.category !== 'Chord stabs')
       .map((s) => [`${s.category} / ${s.name}`, s] as const),
   )('%s is in tune with its root pitch', (_label, sound) => {
-    const data = sound.source.render(SAMPLE_RATE)
+    const data = render(sound, SAMPLE_RATE)
     const expected = midiToHz(sound.rootPitch)
     const cents = 1200 * Math.log2(fundamental(data, 5500, expected) / expected)
     expect(Math.abs(cents)).toBeLessThan(12)
@@ -66,8 +76,22 @@ describe('factory sounds', () => {
 
   it('renders the same sound every time', () => {
     const snare = findSound('factory.snare.rivet')!
-    expect(snare.source.render(8000)).toEqual(snare.source.render(8000))
+    expect(render(snare, 8000)).toEqual(render(snare, 8000))
   })
+})
+
+describe('synthesizer patches', () => {
+  const patches = allSounds.filter((s) => s.source.kind === 'patch')
+
+  it.each(patches.map((s) => [`${s.category} / ${s.name}`, s] as const))(
+    '%s has settings that every knob can show',
+    (_label, sound) => {
+      const instrument = createInstrument(sound)
+      expect(instrument.type).toBe('synth')
+      expect(instrumentSchema.safeParse(instrument).error).toBeUndefined()
+      expect(Math.max(...contourOf(sound.patch!))).toBeGreaterThan(0.1)
+    },
+  )
 })
 
 describe('library lookup', () => {

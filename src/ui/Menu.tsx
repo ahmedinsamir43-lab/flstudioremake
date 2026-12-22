@@ -19,10 +19,12 @@ interface Props {
     popoverTarget: string
   }) => ReactNode
   align?: 'start' | 'end'
+  /** Something other than a list of actions, below it. A click there closes the menu as well. */
+  footer?: ReactNode
 }
 
 /** Built on the popover API: top layer, light dismiss and Escape for free. */
-export function Menu({ items, trigger, align = 'start' }: Props) {
+export function Menu({ items, trigger, align = 'start', footer }: Props) {
   const id = useId()
   const anchor = useRef<HTMLSpanElement>(null)
   const list = useRef<HTMLDivElement>(null)
@@ -68,7 +70,7 @@ export function Menu({ items, trigger, align = 'start' }: Props) {
           }
           event.stopPropagation()
         }}
-        className="fixed inset-auto m-0 min-w-48 rounded-lg border border-line-strong bg-raised p-1 text-ink shadow-[0_8px_24px_rgb(0_0_0/0.18)] open:animate-rise"
+        className="fixed inset-auto m-0 min-w-48 rounded-lg border border-line-strong bg-raised p-1 text-ink shadow-[0_8px_24px_rgb(0_0_0/0.3)] open:animate-rise"
       >
         {items.map((item) => (
           <button
@@ -89,6 +91,11 @@ export function Menu({ items, trigger, align = 'start' }: Props) {
             {item.shortcut && <span className="text-xs text-ink-3">{item.shortcut}</span>}
           </button>
         ))}
+        {footer && open && (
+          <div className="mt-1 border-t border-line pt-1" onClick={() => list.current?.hidePopover()}>
+            {footer}
+          </div>
+        )}
       </div>
     </span>
   )

@@ -3,7 +3,7 @@ import { notesByCell, type LaneGrid } from '../../core/grid'
 import type { Note } from '../../core/schema'
 import { Beats } from './Beats'
 import type { Grid } from './geometry'
-import { padStyle, Strokes } from './Strokes'
+import { Strokes } from './Strokes'
 
 interface Props {
   grid: Grid
@@ -25,7 +25,6 @@ export const PadRow = memo(function PadRow({ grid, lane, notes }: Props) {
               data-on={hits ? '' : undefined}
               data-alt={alt ? '' : undefined}
               className="pad"
-              style={padStyle(hits)}
             >
               {hits && <Strokes notes={hits} cell={cell} lane={lane} />}
             </div>

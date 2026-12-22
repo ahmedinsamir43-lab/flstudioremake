@@ -6,7 +6,7 @@ import { z } from 'zod'
  * Nothing in here may depend on the UI, on React or on Web Audio.
  */
 
-export const SCHEMA_VERSION = 2
+export const SCHEMA_VERSION = 3
 
 /** Ticks per quarter note. All musical positions are integers on this grid. */
 export const PPQ = 480
@@ -19,6 +19,12 @@ export const SWING_MAX = 75
 export const REPEAT_MAX = 8
 /** Percent. */
 export const CHANCE_MAX = 100
+/** Characters in the name of a project, track or pattern. */
+export const NAME_MAX = 80
+export const TRACKS_MAX = 128
+export const PATTERNS_MAX = 512
+/** Bars in a pattern. */
+export const BARS_MAX = 16
 export const GAIN_MIN_DB = -60
 export const GAIN_MAX_DB = 6
 
@@ -36,8 +42,26 @@ export const SCALE_IDS = [
 /** Grids a lane can have. T is for triplets: three in the time of two. */
 export const DIVISIONS = ['1/16', '1/32', '1/8T', '1/16T'] as const
 
+/** Named after what they look like in a forge. The UI knows the shades. */
+export const TRACK_COLORS = [
+  'rust',
+  'ember',
+  'brass',
+  'moss',
+  'verdigris',
+  'cobalt',
+  'indigo',
+  'violet',
+  'plum',
+  'ash',
+] as const
+
+export const WAVES = ['sine', 'triangle', 'saw', 'square'] as const
+export const FILTER_TYPES = ['low', 'band', 'high'] as const
+export const LFO_TARGETS = ['pitch', 'filter', 'level'] as const
+
 const id = z.string().min(1).max(64)
-const name = z.string().trim().min(1).max(80)
+const name = z.string().trim().min(1).max(NAME_MAX)
 const gainDb = z.number().min(GAIN_MIN_DB).max(GAIN_MAX_DB)
 const pan = z.number().min(-1).max(1)
 
@@ -61,14 +85,14 @@ export const noteSchema = z.object({
 export const patternSchema = z.object({
   id,
   name,
-  bars: z.number().int().min(1).max(16),
+  bars: z.number().int().min(1).max(BARS_MAX),
   /** Notes per track id. A track without an entry is silent in this pattern. */
   lanes: z.record(id, z.array(noteSchema)),
   /** Grid per track id. Without an entry it is 16ths. */
   divisions: z.record(id, z.enum(DIVISIONS)),
 })
 
-/** Plays one library sound per note. More instrument types join this union. */
+/** Plays one library sound per note. */
 export const samplerSchema = z.object({
   type: z.literal('sampler'),
   soundId: id,
@@ -78,13 +102,59 @@ export const samplerSchema = z.object({
   length: z.number().min(0.02).max(1),
   /** A new note cuts the ringing one, as an 808 should. */
   mono: z.boolean(),
+  /** Notes end the sound. Without it every hit rings to the end of the sound. */
+  gate: z.boolean(),
 })
 
-export const instrumentSchema = z.discriminatedUnion('type', [samplerSchema])
+const share = z.number().min(0).max(1)
+/** Envelope times in seconds. */
+const time = z.number().min(0.001).max(8)
+
+const oscillatorSchema = z.object({
+  wave: z.enum(WAVES),
+  octave: z.number().int().min(-3).max(3),
+  /** Semitones, cents behind the point. */
+  tune: z.number().min(-12).max(12),
+  level: share,
+})
+
+/** Polyphonic subtractive synthesizer. The values are what its knobs show. */
+export const synthSchema = z.object({
+  type: z.literal('synth'),
+  /** The library patch it started from. The values below are free of it. */
+  soundId: id,
+  oscillators: z.tuple([oscillatorSchema, oscillatorSchema]),
+  noise: share,
+  /** Copies of both oscillators, spread over `detune` cents and the stereo field. */
+  unison: z.number().int().min(1).max(7),
+  detune: z.number().min(0).max(100),
+  filter: z.object({
+    type: z.enum(FILTER_TYPES),
+    cutoff: z.number().min(40).max(18000),
+    resonance: share,
+    /** Octaves above (or below) the cutoff at which a note starts. */
+    sweep: z.number().min(-5).max(5),
+    /** How long it takes to come back. */
+    decay: time,
+  }),
+  envelope: z.object({ attack: time, decay: time, sustain: share, release: time }),
+  lfo: z.object({
+    target: z.enum(LFO_TARGETS),
+    rate: z.number().min(0.05).max(20),
+    depth: share,
+  }),
+  mono: z.boolean(),
+  /** Seconds from one pitch to the next. Only in mono. */
+  glide: z.number().min(0).max(1),
+})
+
+/** What turns notes into sound. More instrument types join this union. */
+export const instrumentSchema = z.discriminatedUnion('type', [samplerSchema, synthSchema])
 
 export const trackSchema = z.object({
   id,
   name,
+  color: z.enum(TRACK_COLORS),
   instrument: instrumentSchema,
   channel: z.object({ gainDb, pan, mute: z.boolean(), solo: z.boolean() }),
   /** Tracks in one choke group cut each other, like closed and open hi-hat. */
@@ -112,8 +182,8 @@ export const projectSchema = z.object({
   key: musicalKeySchema,
   /** MPC style: 50 is straight, 66.7 is a triplet feel. */
   swing: z.number().min(SWING_MIN).max(SWING_MAX),
-  tracks: z.array(trackSchema).max(128),
-  patterns: z.array(patternSchema).min(1).max(512),
+  tracks: z.array(trackSchema).max(TRACKS_MAX),
+  patterns: z.array(patternSchema).min(1).max(PATTERNS_MAX),
   master: z.object({ gainDb }),
 })
 
@@ -121,6 +191,12 @@ export type Note = z.infer<typeof noteSchema>
 export type Division = (typeof DIVISIONS)[number]
 export type Pattern = z.infer<typeof patternSchema>
 export type Instrument = z.infer<typeof instrumentSchema>
+export type SamplerInstrument = z.infer<typeof samplerSchema>
+export type SynthInstrument = z.infer<typeof synthSchema>
+/** The settings of a synthesizer, without where they came from. */
+export type SynthPatch = Omit<SynthInstrument, 'type' | 'soundId'>
+export type Wave = (typeof WAVES)[number]
+export type TrackColor = (typeof TRACK_COLORS)[number]
 export type Track = z.infer<typeof trackSchema>
 export type TimeSignature = z.infer<typeof timeSignatureSchema>
 export type MusicalKey = z.infer<typeof musicalKeySchema>

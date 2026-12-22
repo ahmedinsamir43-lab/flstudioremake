@@ -22,7 +22,7 @@ export function KeyFields(props: { value: MusicalKey; onChange: (key: MusicalKey
       </Select>
       <Select
         label="Scale"
-        className="w-40"
+        className="min-w-0 flex-1 basis-40"
         value={value.scale}
         onChange={(event) => onChange({ ...value, scale: event.target.value as ScaleId })}
       >

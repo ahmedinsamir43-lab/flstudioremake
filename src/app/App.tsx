@@ -5,6 +5,7 @@ import { closeProject, useProject } from '../state/projectStore'
 import { useSettings } from '../state/settingsStore'
 import { Toaster } from '../ui/Toaster'
 import { openStored } from './actions'
+import { restoreMidi } from './midiInput'
 import { navigate, useRoute } from './route'
 import { autosave } from './services'
 import { useShortcuts } from './shortcuts'
@@ -12,6 +13,7 @@ import { useShortcuts } from './shortcuts'
 export function App() {
   useShortcuts()
   useTheme()
+  useEffect(() => void restoreMidi(), [])
   const route = useRoute()
   const routeId = route.name === 'project' ? route.id : null
   const openId = useProject((s) => s.project?.id)

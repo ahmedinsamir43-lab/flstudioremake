@@ -6,7 +6,7 @@ export async function createProject(page: Page, template: string, name: string) 
   await page.getByRole('button', { name: new RegExp(`^${template} \\d+$`) }).click()
   await page.getByRole('textbox', { name: 'Name' }).fill(name)
   await page.getByRole('button', { name: 'Create project' }).click()
-  await expect(page.getByRole('contentinfo', { name: 'Transport' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Transport' })).toBeVisible()
 }
 
 export const pad = (page: Page, track: string, step: number): Locator =>

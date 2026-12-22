@@ -53,8 +53,34 @@ describe('parseProject', () => {
         delete note.chance
       }
     }
-    expect(JSON.stringify(old)).not.toContain('chance')
-    expect(parseProject(old)).toEqual(project)
+    for (const track of old.tracks) {
+      track.instrument.soundId = 'factory.kick.anvil'
+      delete track.color
+      delete track.instrument.gate
+    }
+    expect(JSON.stringify(old)).not.toMatch(/chance|color|gate/)
+    const opened = parseProject(old)
+    expect(opened.patterns).toEqual(project.patterns)
+    expect(opened.tracks).toEqual([
+      { ...project.tracks[0], instrument: { ...project.tracks[0]!.instrument, soundId: 'factory.kick.anvil' } },
+    ])
+  })
+
+  it('gives tracks from version 2 a colour and lets their sounds ring out as before', () => {
+    const { project } = drumProject([0])
+    const old = JSON.parse(JSON.stringify(project))
+    old.schemaVersion = 2
+    const [track] = old.tracks
+    delete track.color
+    delete track.instrument.gate
+    old.tracks = ['factory.808.core', 'factory.bell.struck', 'somebody.else'].map((soundId, i) => ({
+      ...track,
+      id: `t${i}`,
+      instrument: { ...track.instrument, soundId },
+    }))
+    const { tracks } = parseProject(old)
+    expect(tracks.map((t) => t.color)).toEqual(['cobalt', 'indigo', 'violet'])
+    expect(tracks.every((t) => t.instrument.type === 'sampler' && !t.instrument.gate)).toBe(true)
   })
 
   it('does not trip over a damaged project from version 1', () => {

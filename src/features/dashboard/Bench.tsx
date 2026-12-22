@@ -12,6 +12,7 @@ import { BPM_MAX, BPM_MIN, type Project } from '../../core/schema'
 import { Button } from '../../ui/Button'
 import { inputClass } from '../../ui/controls'
 import { cx } from '../../ui/cx'
+import { trackStyle } from '../../ui/force'
 import { NumberField } from '../../ui/NumberField'
 import { gridFor } from '../sequencer/geometry'
 import { PadRow } from '../sequencer/PadRow'
@@ -232,7 +233,11 @@ function Preview({ project }: { project: Project }) {
         <div className="relative flex flex-1 flex-col gap-1 py-2.5">
           <Playhead left={LABEL_WIDTH} />
           {project.tracks.map((track) => (
-            <div key={track.id} className="flex max-h-16 min-h-7 flex-1 items-center">
+            <div
+              key={track.id}
+              className="flex max-h-16 min-h-7 flex-1 items-center"
+              style={trackStyle(track.color)}
+            >
               <span
                 className="shrink-0 truncate pr-2 pl-5 text-sm text-ink-2"
                 style={{ width: LABEL_WIDTH }}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { connectMidi, disconnectMidi, useMidi } from '../../app/midiInput'
 import { engine } from '../../app/services'
 import { updateSettings, useSettings, type Theme } from '../../state/settingsStore'
 import { showToast } from '../../state/toastStore'
@@ -15,7 +16,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog title="Settings" onClose={onClose}>
       <div className="flex flex-col divide-y divide-line px-5">
-        <Row label="Appearance" detail="Day is bare steel, Night is for dark rooms">
+        <Row label="Appearance" detail="Night is the workshop after hours, Day is for bright rooms">
           <Segmented<Theme>
             label="Appearance"
             value={theme}
@@ -49,6 +50,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             ]}
           />
         </Row>
+        <MidiRow />
         <Row
           label="Audio"
           detail={
@@ -72,6 +74,21 @@ function Row(props: { label: string; detail?: string; children?: React.ReactNode
       </div>
       {props.children}
     </div>
+  )
+}
+
+function MidiRow() {
+  const { status, inputs, hint } = useMidi()
+  return (
+    <Row
+      label="MIDI keyboard"
+      detail={status === 'on' && inputs.length ? `${inputs.join(', ')} plays the selected track` : hint}
+    >
+      {(status === 'off' || status === 'denied') && (
+        <Button onClick={() => void connectMidi()}>{status === 'off' ? 'Connect' : 'Try again'}</Button>
+      )}
+      {status === 'on' && <Button onClick={disconnectMidi}>Disconnect</Button>}
+    </Row>
   )
 }
 

@@ -1,6 +1,6 @@
 import type { LaneGrid } from '../../core/grid'
 import { CHANCE_MAX, type Note } from '../../core/schema'
-import { heatHeight, heatStyle } from '../../ui/heat'
+import { forceHeight, forceStyle } from '../../ui/force'
 
 export interface Stroke {
   note: Note
@@ -49,15 +49,11 @@ export function Strokes({
       data-note={note.id}
       data-maybe={note.chance < CHANCE_MAX ? '' : undefined}
       style={{
-        ...heatStyle(note.velocity),
-        height: heatHeight(note.velocity),
+        ...forceStyle(note.velocity),
+        height: forceHeight(note.velocity),
         left: percent(at),
         width: strokes.length > 1 ? `calc(${percent(width)} - 2px)` : percent(width),
       }}
     />
   ))
 }
-
-/** Colour of the pad behind the strokes: that of the hardest one. */
-export const padStyle = (notes: readonly Note[] | undefined) =>
-  notes?.length ? heatStyle(Math.max(...notes.map((n) => n.velocity))) : undefined

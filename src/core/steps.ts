@@ -1,4 +1,4 @@
-import { findPattern, mapLane, mapPattern } from './commands'
+import { findPattern, flattenPitch, mapLane, mapPattern } from './commands'
 import { cellOf, isOffGrid, laneGrid, notesByCell } from './grid'
 import { newId } from './id'
 import { CHANCE_MAX, REPEAT_MAX, type Division, type Note, type Pattern, type Project } from './schema'
@@ -60,6 +60,8 @@ export function updateStep(
   const grid = laneGrid(pattern, trackId, project.timeSignature)
   const end = patternTicks(pattern, project.timeSignature)
   const reach = grid.cellTicks * SHIFT_RANGE
+  // Chords keep their shape, the lowest note goes where the pitch says.
+  const rise = patch.pitch === undefined ? 0 : patch.pitch - first.pitch
   const move =
     shift === undefined
       ? 0
@@ -68,7 +70,7 @@ export function updateStep(
     let changed = false
     const next = notes.map((note) => {
       if (note.start >= end || cellOf(note, grid) !== step) return note
-      const patched = patchNote(note, patch, move, end)
+      const patched = patchNote(note, { ...patch, pitch: note.pitch + rise }, move, end)
       if (patched !== note) changed = true
       return patched
     })
@@ -215,11 +217,11 @@ export function pasteLane(
   for (let at = 0; at < end; at += clip.length) {
     for (const note of clip.notes) {
       if (note.start + at >= end) continue
-      notes.push({ ...note, id: newId(), start: note.start + at, pitch: pitch ?? note.pitch })
+      notes.push({ ...note, id: newId(), start: note.start + at })
     }
   }
   return setDivision(
-    mapLane(project, patternId, trackId, () => notes),
+    mapLane(project, patternId, trackId, () => (pitch === null ? notes : flattenPitch(notes, pitch))),
     patternId,
     trackId,
     clip.division,

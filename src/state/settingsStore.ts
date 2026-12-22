@@ -9,16 +9,19 @@ export interface Settings {
   libraryOpen: boolean
   /** Recorded hits land on the grid. Off keeps them exactly as played. */
   quantizeRecording: boolean
+  /** The user connected a MIDI keyboard before. */
+  midi: boolean
   favourites: readonly string[]
 }
 
 const KEY = 'beatforge.settings'
 
 const defaults: Settings = {
-  theme: 'system',
+  theme: 'night',
   metronomeLevel: 0.5,
   libraryOpen: true,
   quantizeRecording: true,
+  midi: false,
   favourites: [],
 }
 
@@ -28,13 +31,14 @@ function read(): Settings {
     if (typeof raw !== 'object' || raw === null) return defaults
     const saved = raw as Partial<Record<keyof Settings, unknown>>
     return {
-      theme: saved.theme === 'day' || saved.theme === 'night' ? saved.theme : 'system',
+      theme: saved.theme === 'day' || saved.theme === 'system' ? saved.theme : defaults.theme,
       metronomeLevel:
         typeof saved.metronomeLevel === 'number'
           ? Math.min(1, Math.max(0, saved.metronomeLevel))
           : defaults.metronomeLevel,
       libraryOpen: saved.libraryOpen !== false,
       quantizeRecording: saved.quantizeRecording !== false,
+      midi: saved.midi === true,
       favourites: Array.isArray(saved.favourites)
         ? saved.favourites.filter((id): id is string => typeof id === 'string')
         : [],

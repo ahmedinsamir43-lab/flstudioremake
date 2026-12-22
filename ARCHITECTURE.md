@@ -10,11 +10,11 @@ features   Bildschirme und Editoren (React)
 ui         Bausteine ohne Fachwissen: Knob, Button, Menu, Dialog
 state      Zustand der App: Projekt mit Verlauf, Einstellungen, Autosave
 ─────────────────────────────────────────────────────────────
-audio      Wiedergabe: Uhr, Graph, Limiter, Offline-Rendering
+audio      Wiedergabe: Uhr, Graph, Instrumente, Limiter, Offline-Rendering
 library    Sounds: Katalog, Suche, Klangerzeugung aus Code
 storage    IndexedDB und Projektdateien
 ─────────────────────────────────────────────────────────────
-core       Datenmodell, Befehle, Timing, Harmonielehre. Reines TypeScript
+core       Datenmodell, Befehle, Timing, Harmonielehre, MIDI. Reines TypeScript
 ```
 
 Abhängigkeiten zeigen nur nach unten. `core` kennt weder React noch Web Audio. `audio`, `library` und `storage` kennen weder React noch die Stores. ESLint bricht ab, wenn jemand dagegen verstößt (`eslint.config.js`).
@@ -27,7 +27,10 @@ Ein Projekt ist ein JSON-Dokument, definiert als Zod-Schema in `src/core/schema.
 
 ```
 Project   schemaVersion, name, bpm, timeSignature, key, swing, master
-├── tracks[]    instrument { soundId, tune, length, mono }
+├── tracks[]    color
+│               instrument sampler { soundId, tune, length, gate, mono }
+│                        | synth   { soundId, oscillators, unison, noise, filter,
+│                                    envelope, lfo, mono, glide }
 │               channel    { gainDb, pan, mute, solo }
 │               chokeGroup
 └── patterns[]  bars, lanes { trackId → Note[] }, divisions { trackId → Raster }
@@ -36,11 +39,11 @@ Note      start, duration, pitch (MIDI), velocity (1 bis 127),
           repeat (Schläge im Roll), chance (Prozent)
 ```
 
-**Eine Note ist eine Note.** Der Step Sequencer speichert keine An/Aus-Felder, er bearbeitet Noten, die auf oder nahe an einem Raster liegen. Die Piano Roll bearbeitet später dieselben Noten frei, MIDI-Export und Assistent ebenso. Es gibt nichts zu konvertieren.
+**Eine Note ist eine Note.** Der Step Sequencer speichert keine An/Aus-Felder, er bearbeitet Noten, die auf oder nahe an einem Raster liegen. Die Piano Roll bearbeitet dieselben Noten frei, MIDI-Import und -Export ebenso. Es gibt nichts zu konvertieren.
 
 Positionen sind ganze Zahlen mit 480 Ticks pro Viertel. Swing steht im Projekt und wirkt erst beim Abspielen. Die Noten bleiben gerade auf dem Raster, und der Swing lässt sich jederzeit ändern, ohne sie anzufassen.
 
-Änderungen sind reine Funktionen `Project → Project` in `src/core/commands.ts` und, für den Step Sequencer, in `src/core/steps.ts`. Ändert sich nichts, geben sie dasselbe Objekt zurück.
+Änderungen sind reine Funktionen `Project → Project` in `src/core/commands.ts`, für den Step Sequencer in `src/core/steps.ts` und für die Piano Roll in `src/core/notes.ts`. Ändert sich nichts, geben sie dasselbe Objekt zurück.
 
 ### Raster, Rolls, Zufall, Timing
 
@@ -51,13 +54,31 @@ Positionen sind ganze Zahlen mit 480 Ticks pro Viertel. Swing steht im Projekt u
 - **Triolenspuren ignorieren den Swing.** Beides zusammen verschiebt die Triolen gegeneinander und klingt nach einem Fehler.
 - 1/8-Triolen brauchen eine Viertel als Puls. In 6/8, 7/8 und 12/8 ist die Auswahl gesperrt. Wechselt ein Projekt mit solchen Spuren die Taktart, zeigt es sie im Raster 1/16T.
 
+### Piano Roll
+
+- **Gezeichnet wird auf Canvas** (`src/features/pianoroll/paint.ts`). Hunderte Noten als DOM-Knoten wären beim Zoomen zu langsam. Der Playhead liegt als eigenes Element darüber, das Bild wird während der Wiedergabe also nur neu gemalt, wenn eine Note aufleuchtet oder die Seite umblättert.
+- **Für Screenreader und Tests** steht jede Note zusätzlich als Text in `#roll-notes`. Alles, was die Maus kann, geht auch mit der Tastatur.
+- **Ausschnitt und Umrechnung** zwischen Bildpunkt, Tick und Tonhöhe sind reine Funktionen in `viewport.ts`.
+- **Lange Noten und Akkorde im Step Sequencer:** Eine Spur, die nicht mehr in Felder passt (`isMelody`), zeigt dort statt der Felder ihre Noten im Kleinen. Ein Klick öffnet die Piano Roll. So kann das Raster nichts zerstören, was es nicht darstellen kann.
+- **Ist das Pattern voll,** verdoppelt die nächste Eingabe am Cursor seine Länge, höchstens auf 16 Takte. Die anderen Spuren wiederholen sich, die bearbeitete bleibt hinten leer.
+
+### Akkordhilfe
+
+`src/core/harmony.ts` enthält gewöhnliche Harmonielehre in Tabellen: die Akkorde einer Tonart, wohin ein Akkord meist weitergeht, bekannte Folgen. Es ist keine KI und heißt auch nirgends so. Vorgeschlagen werden nur Dur- und Mollakkorde. Verminderte und übermäßige gehören zur Tonart und stehen in der Liste, klingen ungewollt aber wie ein Fehler. Die Lage eines Akkords wählt `voiceChord` so, dass sich die Töne zum vorigen möglichst wenig bewegen.
+
+### MIDI-Dateien
+
+Lesen und Schreiben ist eigener Code (`src/core/midi.ts`), etwa 250 Zeilen ohne Abhängigkeit. Der Export schreibt, was man hört: Rolls ausgeschrieben, Swing eingerechnet. Zufall gehört nicht in eine Notendatei, dort stehen alle Noten. Schlagzeug geht auf Kanal 10 mit den üblichen General-MIDI-Tasten, und `src/library/generalMidi.ts` ordnet diese Tasten beim Import wieder Sounds zu.
+
+Ein Import legt immer neue Patterns an, nie überschreibt er etwas. Was länger ist als 16 Takte, wird in Stücke zu 8 Takten geteilt.
+
 ## Audio-Engine
 
 ```
 Uhr (Tone.Transport) ── Fenster von je einer 32tel, rund 100 ms im Voraus
    └─ collectNotes(project, pattern, from, to)      reine Funktion, core/sequence.ts
         └─ PlaybackGraph.play(track, note, zeit)    native Web-Audio-Knoten
-             Quelle → Hüllkurve → Kanal (Gain, Pan) → Master → Limiter → Ausgang
+             Instrument → Kanal (Gain, Pan) → Master → Limiter → Ausgang
 ```
 
 - **Kein Takt aus React.** Die Uhr läuft aus einem Worker und plant Noten samplegenau auf der Zeit des AudioContext. Kurze Blockaden der Oberfläche sind nicht zu hören. Der Test „notes are scheduled ahead and evenly“ blockiert die Seite absichtlich mehrfach für 40 ms.
@@ -66,6 +87,16 @@ Uhr (Tone.Transport) ── Fenster von je einer 32tel, rund 100 ms im Voraus
 - **Ein Bildtakt.** `engine.onFrame` ist die einzige Animationsschleife. Position, Playhead, Aufleuchten und Pegel schreiben direkt ins DOM. Während der Wiedergabe rendert React nichts neu.
 - **Der AudioContext** entsteht mit der ersten Benutzeraktion. Nimmt das System das Gerät weg, zum Beispiel bei einem Anruf, geht die Wiedergabe auf Pause.
 - **Fehlt ein Sound,** bleibt die Spur stumm, und eine Meldung nennt ihn. Der Rest spielt weiter.
+
+### Instrumente
+
+Ein Instrument ist eine Funktion, die für eine Note eine `Voice` baut (`src/audio/instruments/`): Ausgang, `release` beim Loslassen, `cut` beim Abschneiden, `update` für Regler, die während des Klangs bewegt werden. Der Graph kennt nur diese Schnittstelle. Ein neues Instrument braucht eine solche Funktion, einen Eintrag im Schema und ein Bedienfeld in `src/features/instrument/`.
+
+- **Sampler:** spielt Sounds am Stück. Mit `gate` endet der Klang mit der Note.
+- **Synthesizer:** zwei Oszillatoren mit bis zu sieben verstimmten Kopien, Rauschen, zwei Filterstufen, Hüllkurve, LFO, Glide. Alles sind native Knoten, deren Verlauf beim Start der Note feststeht. Eine Note ist damit so genau wie ein Sample und klingt im Export gleich.
+- **Wellenformen beginnen versetzt.** Die eingebauten Oszillatoren starten alle bei null, sieben Kopien ergeben dann einen dumpfen Schlag am Notenanfang. Eigene `PeriodicWave`-Tabellen vermeiden das. Sie entstehen, sobald eine Spur geladen ist, denn jede kostet etwa eine Millisekunde.
+- **Klänge des Synthesizers** sind Einstellungen, keine Aufnahmen (`src/library/patches.ts`). Die Spur bekommt eine Kopie davon und ändert nur diese.
+- **Startet die Wiedergabe mitten in einer langen Note,** sammelt `collectHeld` ein, was dort noch klingt.
 
 ### Limiter
 
@@ -97,7 +128,7 @@ Jede Änderung läuft durch `edit(name, befehl, mergeKey?)`. Der `mergeKey` fass
 
 ## Sound Library
 
-Alle 51 Sounds entstehen aus eigenem Code (`src/library/dsp/`). Es gibt keine fremden Samples und damit keine Lizenzfragen, und der Download bleibt klein. Berechnet wird ein Sound beim ersten Gebrauch, danach liegt er als `AudioBuffer` im Speicher.
+Alle 68 Sounds entstehen aus eigenem Code: 51 berechnete Samples (`src/library/dsp/`) und 17 Synthesizer-Klänge. Es gibt keine fremden Samples und damit keine Lizenzfragen, und der Download bleibt klein. Berechnet wird ein Sound beim ersten Gebrauch, danach liegt er als `AudioBuffer` im Speicher.
 
 `SoundPack` trägt ein Lizenzfeld, und `SoundSource` ist als Union angelegt. Eigene Samples und nachgeladene Packs kommen in Phase 4 als weitere Varianten dazu (`stored`, `url`), Katalog und Engine bleiben gleich.
 
@@ -145,8 +176,6 @@ interface AssistantProposal {
 
 Ein Vorschlag wird auf eine Kopie des Projekts angewendet, lässt sich anhören und landet erst nach Zustimmung als ein einziger Schritt im Verlauf. Solange kein Sprachmodell angebunden ist, gibt es in der Oberfläche auch keinen Assistenten.
 
-**MIDI-Eingabe (Phase 3).** Web MIDI ruft dieselbe Funktion auf wie die Tasten 1 bis 9 (`strikeTrack`), dazu kommt die Tonhöhe.
-
 ## Desktop
 
 Der Build nutzt relative Pfade und Hash-Routing und passt damit ohne Umbau in Tauri oder Electron. Geladen wird er dort über deren eigenes Protokoll, denn über `file://` sperrt der Browser Module und Worklets.
@@ -173,18 +202,21 @@ Bewusst weggelassen: Router, UI-Bibliothek, Drag-and-drop-Bibliothek. Die drei B
 
 ## Tests
 
-- `tests/unit`: Tempo und Swing, Raster, Rolls, Zufall, Quantisieren, Kits, Notensammlung über Loopgrenzen, Befehle, Verlauf, Speichern, Dateiformat, Limiter, alle Sounds und Vorlagen.
-- `tests/e2e/audio.spec.ts`: rendert echtes Audio und misst die Samples (Raster, Swing, Rolls, Triolen, Pan, Mute, Solo, Choke, Pegel) und beobachtet die laufende Engine.
+- `tests/unit`: Noten bearbeiten, Akkorde in allen Tonarten, MIDI lesen und schreiben, Tempo und Swing, Raster, Rolls, Zufall, Quantisieren, Kits, Notensammlung über Loopgrenzen, Befehle, Verlauf, Speichern, Dateiformat, Limiter, alle Sounds und Vorlagen.
+- `tests/e2e/audio.spec.ts`: rendert echtes Audio und misst die Samples (Raster, Swing, Rolls, Triolen, Tonhöhe, Notenlänge, Pan, Mute, Solo, Choke, Pegel) und beobachtet die laufende Engine.
 - `tests/e2e/app.spec.ts`: bedient die App wie ein Mensch, einschließlich Neuladen und Projektdatei.
+- `tests/e2e/pianoroll.spec.ts`: zeichnet, zieht, tippt und nimmt auf, exportiert eine MIDI-Datei und liest sie wieder ein. Das MIDI-Keyboard ist dort nachgestellt.
 
 ## Bekannte Grenzen
 
 - Ist dasselbe Projekt in zwei Tabs offen, gewinnt der letzte Speichervorgang.
-- Der Sampler spielt Sounds am Stück und beachtet die Notenlänge noch nicht. Das kommt mit der Piano Roll, erst dort lässt sie sich einstellen.
+- Web MIDI gibt es in Chrome, Edge und Firefox, nicht in Safari. Dort bleibt die Buchstabentastatur. Mit einem echten Keyboard ist die Eingabe noch nicht geprüft.
+- Aus MIDI-Dateien kommen Noten, Namen, Tempo und Taktart. Tempowechsel, Pitch-Bend und Controller gehen verloren.
+- Wechselt ein Regler die Wellenform oder die Zahl der Kopien, hört man das ab der nächsten Note.
 - Tempo und Swing gelten für das ganze Projekt, Tempowechsel gibt es nicht.
 - Kits enthalten nur Verweise auf Sounds der Bibliothek. Eigene Samples in Kits folgen mit dem Import in Phase 4.
 - Kits liegen nur in diesem Browser, eine Datei zum Weitergeben gibt es noch nicht. Als Ausweg lässt sich ein Projekt mit leerem Pattern als Datei speichern.
 - Blockiert die Seite länger als etwa 100 ms, können Noten zu spät kommen.
 - Ausgelegt ist die Oberfläche für Fenster ab 960 px Breite. Darunter wird die Bibliothek zur Schublade. Auf Handys ist alles erreichbar, aber eng.
-- Automatisch geprüft wird nur Chromium. Firefox 153 und WebKitGTK 2.52 sind am 22.12.2026 von Hand über WebDriver geprüft: anlegen, Gesten, Roll, Raster, Wiedergabe, Neuladen, Rendering. Safari selbst fehlt noch.
+- Automatisch geprüft wird nur Chromium. Firefox 153 und WebKitGTK 2.52 sind am 22.12.2026 von Hand über WebDriver geprüft: anlegen, Gesten, Roll, Raster, Piano Roll, Akkordfolge, Wiedergabe, Neuladen, Rendering. Safari selbst fehlt noch.
 - Manche Linux-Oberflächen fangen Alt und Klick für das Verschieben von Fenstern ab. Rolls gehen dort über die Ansicht Roll oder mit `Alt Enter`.

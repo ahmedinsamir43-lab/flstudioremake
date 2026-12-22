@@ -6,8 +6,8 @@ Jede Phase endet mit einer App, die startet, getestet ist und sich benutzen läs
 | --- | --- | --- |
 | 1 | Fundament: Dashboard, Projekte, Arbeitsbereich, Engine, Speichern | **fertig** |
 | 2 | Beatmaker: Rolls, feinere Raster, Spurverwaltung, Kits | **fertig** |
-| 3 | Piano Roll, Melodie-Instrumente, MIDI-Eingabe | als Nächstes |
-| 4 | Sound Library mit eigenen Samples | geplant |
+| 3 | Piano Roll, Synthesizer, Akkordhilfe, MIDI | **fertig** |
+| 4 | Sound Library mit eigenen Samples | als Nächstes |
 | 5 | Arrangement und Song-Modus | geplant |
 | 6 | Mixer und Effekte | geplant |
 | 7 | Export: WAV, MP3, MIDI, Stems | geplant |
@@ -19,7 +19,7 @@ Jede Phase endet mit einer App, die startet, getestet ist und sich benutzen läs
 - [x] Dashboard: neues Projekt aus 10 Vorlagen oder leer, Projekt öffnen, zuletzt benutzte Projekte, zwei Demos, Library, Einstellungen
 - [x] Projektangaben: Name, Tempo, Taktart, Tonart, Erstellungsdatum
 - [x] Autosave, Wiederherstellung nach Neuladen, Projektdateien
-- [x] Arbeitsbereich mit Library links, Editor in der Mitte, Transport unten
+- [x] Arbeitsbereich mit Library links, Editor in der Mitte, Transport oben
 - [x] Engine: Uhr, Kanäle, Limiter, Offline-Rendering
 - [x] Transport: Abspielen, Pause, Stopp, Loop, Metronom, Tempo mit Tap, Swing, Position, Master
 - [x] Rückgängig und Wiederholen
@@ -46,20 +46,26 @@ Eine Beatmaking-Fläche ohne Funktion wäre eine Attrappe. Deshalb ist aus den P
 
 Ob ein Beat mit Rolls und Zufall nach dem Neuladen gleich klingt, prüft ein eigener Test am gerenderten Ton.
 
-## Phase 3: Piano Roll
+## Phase 3: Piano Roll (fertig)
 
-- [ ] Editor als zweite Ansicht in `views.ts`, auf Canvas gezeichnet, bearbeitet dieselben Noten
-- [ ] Setzen, verschieben, Länge ändern, Mehrfachauswahl, Kopieren, Quantisieren, Zoom
-- [ ] Tonart hervorheben, Akkorde setzen, Geisternoten anderer Spuren
-- [ ] Synthesizer-Instrument mit Hüllkurve und Filter, Sampler beachtet Notenlängen
-- [ ] MIDI-Keyboards über Web MIDI, Aufnahme mit Anschlagstärke
+- [x] Editor als zweite Ansicht in `views.ts`, auf Canvas gezeichnet, bearbeitet dieselben Noten
+- [x] Setzen, verschieben, Länge ändern, Mehrfachauswahl, Kopieren, Quantisieren, Zoom, Anschlagstärke, auch ganz ohne Maus
+- [x] Tonart hervorheben, Noten in der Tonart halten, Akkorde setzen, Geisternoten anderer Spuren
+- [x] Akkordhilfe: Akkorde der Tonart, Vorschlag für den nächsten, fertige Akkordfolgen
+- [x] Synthesizer: zwei Oszillatoren, Rauschen, Unison, Filter, Hüllkurve, LFO, Glide, 17 Klänge
+- [x] Sampler beachtet auf Wunsch die Notenlänge
+- [x] MIDI-Keyboards über Web MIDI und Buchstabentastatur, Aufnahme mit Anschlagstärke und Länge
+- [x] MIDI-Dateien importieren und exportieren
+- [x] Eigene Farbe je Spur, neue Kopfleiste mit Transport und Ausgang
+- [ ] Test mit einem echten MIDI-Keyboard. Geprüft ist bisher mit nachgestellten MIDI-Nachrichten
 
 ## Phase 4: Sound Library
 
 - [ ] Import per Drag-and-drop (WAV, MP3, OGG, FLAC), gespeichert in IndexedDB
 - [ ] Samples mit in die Projektdatei
 - [ ] Filter nach Tonart, Tempo und Charakter, eigene Tags
-- [ ] Sample-Editor: Start, Ende, Fades, umkehren, normalisieren
+- [ ] Sample-Editor: Start, Ende, Loop, Fades, umkehren, normalisieren
+- [ ] Eigene Oberfläche für das 808-Instrument mit Glide, Hüllkurve und Verzerrung
 - [ ] Sound Packs mit Lizenzangabe. Fremde Samples nur mit geklärter Lizenz
 
 ## Phase 5: Arrangement
@@ -80,7 +86,7 @@ Ob ein Beat mit Rolls und Zufall nach dem Neuladen gleich klingt, prüft ein eig
 
 - [ ] WAV in 16, 24 und 32 Bit über das vorhandene Offline-Rendering
 - [ ] Stems, ein File pro Spur
-- [ ] MIDI-Export
+- [ ] MIDI-Export des ganzen Songs. Patterns und einzelne Spuren gehen schon
 - [ ] MP3 über einen Encoder in WebAssembly. Lizenz vorher prüfen
 - [ ] Tests, die exportierte Dateien wieder einlesen und vergleichen
 

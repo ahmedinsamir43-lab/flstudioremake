@@ -67,8 +67,21 @@ export function notesByCell(notes: readonly Note[], grid: LaneGrid): Map<number,
     if (others) others.push(note)
     else map.set(cell, [note])
   }
-  for (const group of map.values()) group.sort((a, b) => a.start - b.start)
+  for (const group of map.values()) group.sort((a, b) => a.start - b.start || a.pitch - b.pitch)
   return map
 }
 
 export const isOffGrid = (note: Note, grid: LaneGrid) => note.start % grid.cellTicks !== 0
+
+/** Longest cell there is, a triplet eighth. */
+const LONGEST_CELL = DIVISION_TICKS['1/8T']
+
+/** Long notes and chords. The step grid cannot show them, the piano roll can. */
+export function isMelody(notes: readonly Note[]): boolean {
+  const pitches = new Map<number, number>()
+  return notes.some(({ start, duration, pitch }) => {
+    const other = pitches.get(start)
+    pitches.set(start, pitch)
+    return duration > LONGEST_CELL || (other !== undefined && other !== pitch)
+  })
+}

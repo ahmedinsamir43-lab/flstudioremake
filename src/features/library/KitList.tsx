@@ -19,7 +19,7 @@ export function KitList({ currentId, onListen, onUse }: Props) {
     <li
       key={kit.id}
       className={cx(
-        'group flex h-8 items-center rounded-md pr-1 pl-8 transition-colors',
+        'group flex h-7 items-center rounded-md pr-1 pl-7 transition-colors',
         kit.id === currentId ? 'bg-raised' : 'hover:bg-raised/60',
       )}
     >

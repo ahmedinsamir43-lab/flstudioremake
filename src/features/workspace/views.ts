@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react'
+import type { ViewId } from '../../state/viewStore'
+import { PianoRoll } from '../pianoroll/PianoRoll'
 import { Sequencer } from '../sequencer/Sequencer'
-
-export type ViewId = 'beat' | 'keys' | 'song' | 'mixer'
 
 interface PlannedView {
   id: ViewId
@@ -14,7 +14,7 @@ interface ReadyView {
   label: string
   hint: string
   ready: true
-  /** Fills the space between library and transport. Reads the project store. */
+  /** Fills the space between library and status line. Reads the project store. */
   component: ComponentType
 }
 
@@ -24,7 +24,7 @@ interface ReadyView {
  */
 export const VIEWS: readonly (ReadyView | PlannedView)[] = [
   { id: 'beat', label: 'Beat', hint: 'Program drums and 808s step by step', ready: true, component: Sequencer },
-  { id: 'keys', label: 'Piano roll', hint: 'Piano roll: planned for phase 3', ready: false },
+  { id: 'keys', label: 'Piano roll', hint: 'Write melodies, chords and bass lines', ready: true, component: PianoRoll },
   { id: 'song', label: 'Arrangement', hint: 'Arrangement: planned for phase 5', ready: false },
   { id: 'mixer', label: 'Mixer', hint: 'Mixer and effects: planned for phase 6', ready: false },
 ]

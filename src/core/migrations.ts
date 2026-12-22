@@ -32,7 +32,38 @@ const migrations: Record<number, (doc: Raw) => Raw> = {
         : pattern.lanes,
     })),
   }),
+  // A colour per track, and samplers that can follow the length of notes.
+  2: (doc) => ({
+    ...doc,
+    schemaVersion: 3,
+    tracks: mapRecords(doc.tracks, (track) => {
+      const { instrument } = track
+      const soundId = isRecord(instrument) ? String(instrument.soundId) : ''
+      return {
+        ...track,
+        color: COLORS_IN_2.find(([start]) => soundId.startsWith(`factory.${start}`))?.[1] ?? 'violet',
+        instrument: isRecord(instrument) ? { ...instrument, gate: false } : instrument,
+      }
+    }),
+  }),
 }
+
+/** What the sounds that existed in version 2 look like. */
+const COLORS_IN_2 = [
+  ['kick', 'ember'],
+  ['snare', 'brass'],
+  ['clap', 'brass'],
+  ['hat', 'verdigris'],
+  ['cymbal', 'verdigris'],
+  ['perc', 'moss'],
+  ['rim', 'moss'],
+  ['808', 'cobalt'],
+  ['sub', 'cobalt'],
+  ['bass', 'cobalt'],
+  ['bell', 'indigo'],
+  ['pluck', 'plum'],
+  ['fx', 'ash'],
+] as const
 
 /** Turns untrusted data (a file, an old database entry) into a valid project. */
 export function parseProject(raw: unknown): Project {

@@ -1,12 +1,17 @@
 import { newId } from './id'
 import { rootNear } from './music'
 import {
+  NAME_MAX,
   type Instrument,
   type MusicalKey,
   type Note,
   type Pattern,
   type Project,
+  type SamplerInstrument,
+  type SynthInstrument,
+  type SynthPatch,
   type Track,
+  type TrackColor,
 } from './schema'
 import { clamp, ticksPerBar } from './timing'
 
@@ -24,6 +29,9 @@ export interface SoundRef {
   rootPitch: number
   /** Pitched sounds follow the key, drums always play at their root. */
   pitched: boolean
+  color: TrackColor
+  /** Set for sounds that are played by the synthesizer instead of a sample. */
+  patch?: SynthPatch
 }
 
 export const DEFAULT_VELOCITY = 100
@@ -77,9 +85,10 @@ export function mapLane(
   })
 }
 
-function uniqueName(base: string, taken: readonly string[]): string {
+export function uniqueName(base: string, taken: readonly string[]): string {
   if (!taken.includes(base)) return base
-  const stem = base.replace(/ \d+$/, '')
+  // Cut, so the number does not push a long name over the limit of the schema.
+  const stem = base.replace(/ \d+$/, '').slice(0, NAME_MAX - 5).trimEnd()
   for (let n = 2; ; n++) if (!taken.includes(`${stem} ${n}`)) return `${stem} ${n}`
 }
 
@@ -98,11 +107,17 @@ export const updateProject = (project: Project, patch: Partial<ProjectSettings>)
 
 // Tracks
 
+export const createInstrument = (sound: SoundRef): Instrument =>
+  sound.patch
+    ? { type: 'synth', soundId: sound.id, ...sound.patch }
+    : { type: 'sampler', soundId: sound.id, tune: 0, length: 1, mono: sound.pitched, gate: false }
+
 export function createTrack(sound: SoundRef, name = sound.name): Track {
   return {
     id: newId(),
     name,
-    instrument: { type: 'sampler', soundId: sound.id, tune: 0, length: 1, mono: sound.pitched },
+    color: sound.color,
+    instrument: createInstrument(sound),
     channel: { gainDb: 0, pan: 0, mute: false, solo: false },
     chokeGroup: null,
   }
@@ -183,11 +198,36 @@ export const renameTrack = (project: Project, trackId: string, name: string) =>
 export const updateChannel = (project: Project, trackId: string, patch: Partial<Track['channel']>) =>
   mapTrack(project, trackId, (t) => ({ ...t, channel: { ...t.channel, ...patch } }))
 
-export const updateInstrument = (
+export const updateSampler = (
   project: Project,
   trackId: string,
-  patch: Partial<Omit<Instrument, 'type'>>,
-) => mapTrack(project, trackId, (t) => ({ ...t, instrument: { ...t.instrument, ...patch } }))
+  patch: Partial<Omit<SamplerInstrument, 'type'>>,
+) =>
+  mapTrack(project, trackId, (t) =>
+    t.instrument.type === 'sampler' ? { ...t, instrument: { ...t.instrument, ...patch } } : t,
+  )
+
+export const updateSynth = (
+  project: Project,
+  trackId: string,
+  change: (synth: SynthInstrument) => SynthInstrument,
+) =>
+  mapTrack(project, trackId, (t) =>
+    t.instrument.type === 'synth' ? { ...t, instrument: change(t.instrument) } : t,
+  )
+
+/**
+ * Gives all notes one pitch, for sounds that have only one. A chord becomes a
+ * single hit, its loudest note.
+ */
+export function flattenPitch(notes: readonly Note[], pitch: number): Note[] {
+  const kept = new Map<number, Note>()
+  for (const note of notes) {
+    const rival = kept.get(note.start)
+    if (!rival || note.velocity > rival.velocity) kept.set(note.start, note.pitch === pitch ? note : { ...note, pitch })
+  }
+  return [...kept.values()]
+}
 
 /**
  * Swaps the sound of a track. Notes keep their timing. Pitches survive between
@@ -204,8 +244,13 @@ export function setTrackSound(
   if (!track || track.instrument.soundId === next.id) return project
   const swapped = mapTrack(project, trackId, (t) => ({
     ...t,
+    // A name or a colour that somebody chose stays.
     name: previous && t.name === previous.name ? next.name : t.name,
-    instrument: { ...t.instrument, soundId: next.id, mono: next.pitched },
+    color: previous && t.color === previous.color ? next.color : t.color,
+    instrument:
+      t.instrument.type === 'sampler' && !next.patch
+        ? { ...t.instrument, soundId: next.id, mono: next.pitched }
+        : createInstrument(next),
   }))
   if (next.pitched && previous?.pitched) return swapped
   const pitch = defaultPitch(next, project.key)
@@ -216,7 +261,7 @@ export function setTrackSound(
       if (!notes?.some((n) => n.pitch !== pitch)) return pattern
       return {
         ...pattern,
-        lanes: { ...pattern.lanes, [trackId]: notes.map((n) => ({ ...n, pitch })) },
+        lanes: { ...pattern.lanes, [trackId]: flattenPitch(notes, pitch) },
       }
     }),
   }

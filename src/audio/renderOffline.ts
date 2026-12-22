@@ -2,7 +2,7 @@ import type { Pattern, Project } from '../core/schema'
 import { collectNotes } from '../core/sequence'
 import { patternTicks, secondsPerTick } from '../core/timing'
 import { PlaybackGraph } from './graph'
-import { SampleBank } from './sampleBank'
+import { SampleBank, samplesOf } from './sampleBank'
 
 export interface RenderOptions {
   sampleRate?: number
@@ -31,11 +31,11 @@ export async function renderPattern(
   const bank = new SampleBank(sampleRate, (_id, error) => {
     throw error
   })
-  await bank.loadAll(project.tracks.map((t) => t.instrument.soundId))
+  await bank.loadAll(samplesOf(project))
   const graph = await PlaybackGraph.create(ctx, bank)
   graph.sync(project)
-  for (const { track, note, offset } of collectNotes(project, pattern, 0, ticks)) {
-    graph.play(track, note, offset * tickSeconds)
+  for (const { track, note, offset, length } of collectNotes(project, pattern, 0, ticks)) {
+    graph.play(track, note, offset * tickSeconds, length * tickSeconds)
   }
   return ctx.startRendering()
 }

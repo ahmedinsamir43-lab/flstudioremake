@@ -45,7 +45,7 @@ export function IconButton({ label, hint, pressed, className, ...props }: IconBu
       data-hint={hint ?? label}
       className={cx(
         'inline-flex size-8 shrink-0 items-center justify-center rounded-md transition-colors active:translate-y-px disabled:pointer-events-none disabled:opacity-35',
-        pressed ? 'bg-ink text-panel' : 'text-ink-2 hover:bg-raised hover:text-ink',
+        pressed ? 'bg-well text-accent' : 'text-ink-2 hover:bg-raised hover:text-ink',
         className,
       )}
       {...props}

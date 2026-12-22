@@ -2,7 +2,7 @@ import type { Pattern, TimeSignature } from '../../core/schema'
 import { patternSteps, stepsPerBar, stepsPerPulse } from '../../core/timing'
 
 /** Width of the track heads. The ruler and the lane editor line up with it. */
-export const HEAD_WIDTH = 236
+export const HEAD_WIDTH = 264
 
 /** Smallest useful pad. Below that the grid scrolls sideways. */
 const MIN_PAD = 22

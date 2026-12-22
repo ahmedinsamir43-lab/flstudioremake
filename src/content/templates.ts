@@ -1,4 +1,4 @@
-import type { Recipe, RecipeTrack } from './recipe'
+import { chord, type Recipe, type RecipeTrack } from './recipe'
 
 const HATS = { chokeGroup: 'hats' }
 
@@ -112,6 +112,7 @@ export const templates: readonly Recipe[] = [
         bass: '808.scorch',
       }),
       pluck: { name: 'Pluck', sound: 'factory.pluck.nylon', gainDb: -8, pan: -0.12 },
+      strings: { name: 'Strings', sound: 'factory.synth.low-section', gainDb: -9 },
     },
     patterns: [
       {
@@ -143,6 +144,7 @@ export const templates: readonly Recipe[] = [
             [26, 3, 6],
             [29, 1, 6],
           ],
+          strings: [...chord(0, 16, 6, [0, 7]), ...chord(16, 10, 6, [1, 8]), ...chord(26, 6, 6, [-2, 7])],
         },
       },
     ],
@@ -515,6 +517,7 @@ export const templates: readonly Recipe[] = [
         { bass: -5, perc: -9 },
       ),
       pluck: { name: 'Pluck', sound: 'factory.pluck.wire', gainDb: -7, pan: 0.1 },
+      pad: { name: 'Pad', sound: 'factory.synth.slow-heat', gainDb: -8 },
     },
     patterns: [
       {
@@ -558,6 +561,12 @@ export const templates: readonly Recipe[] = [
             [26, 7, 5],
             [28, 11, 6],
             [30, 14, 6],
+          ],
+          pad: [
+            ...chord(0, 8, 6, [0, 4, 7]),
+            ...chord(8, 8, 6, [-3, 0, 4]),
+            ...chord(16, 8, 6, [-3, 0, 5]),
+            ...chord(24, 8, 6, [-5, -1, 2]),
           ],
         },
       },

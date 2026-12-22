@@ -1,8 +1,8 @@
 # BEATFORGE
 
-Eine Musikproduktionsumgebung im Browser. Beats Schritt für Schritt bauen, sofort hören, speichern, weiterarbeiten.
+Eine Musikproduktionsumgebung im Browser. Beats Schritt für Schritt bauen, Melodien und Akkorde in der Piano Roll schreiben, sofort hören, speichern, weiterarbeiten.
 
-Aktueller Stand: **Phase 2** von 8. Was schon geht und was noch kommt, steht in [ROADMAP.md](ROADMAP.md).
+Aktueller Stand: **Phase 3** von 8. Was schon geht und was noch kommt, steht in [ROADMAP.md](ROADMAP.md).
 
 ## Starten
 
@@ -51,6 +51,23 @@ Spuren lassen sich am Namen nach oben und unten ziehen. In der Bibliothek liegen
 
 Die Zeile am unteren Rand erklärt immer das Bedienelement unter dem Mauszeiger.
 
+## Melodien und Akkorde
+
+Oben auf **Piano roll** wechseln. Bearbeitet wird die Spur, die links in der Werkzeugleiste steht.
+
+- **Schreiben:** Klick setzt eine Note, nach rechts ziehen hält sie länger. Am Ende ziehen ändert die Länge, in der Mitte ziehen verschiebt. Rechtsklick oder Doppelklick löscht. Alt ignoriert das Raster, Umschalt kopiert beim Ziehen.
+- **Mehrere Noten:** mit **Select** oder gehaltener Strg-Taste einen Rahmen ziehen.
+- **Stay in key** hält neue Noten in der Tonart. Die passenden Tasten sind beschriftet, der Grundton ist hervorgehoben.
+- **Triad** und **Seventh:** Ein Klick setzt gleich einen ganzen Akkord aus der Tonart.
+- **Akkordhilfe** (Notensymbol rechts): Akkord gedrückt halten zum Anhören, doppelklicken zum Schreiben. Markiert ist, was gut auf den letzten Akkord folgt. Darunter stehen fertige Akkordfolgen.
+- **Klang** (Reglersymbol rechts): beim Synthesizer Oszillatoren, Filter, Hüllkurve, LFO und Unison, beim Sampler Stimmung und Länge. **Hold** lässt ein Sample nur so lange klingen wie die Note.
+- **Anschlagstärke** steht unter den Noten. Quer ziehen zeichnet einen Verlauf.
+- Strg und Mausrad zoomt, Alt und Mausrad ändert die Höhe der Zeilen.
+
+Ohne Keyboard spielen: Das Tastatursymbol macht aus den Buchstaben ein Klavier, `A S D F …` sind weiße Tasten, `W E T Y U O P` schwarze. Ein **MIDI-Keyboard** verbindet das Steckersymbol daneben, in Chrome, Edge und Firefox. Gespieltes landet bei laufender Aufnahme mit Anschlagstärke und Länge im Pattern.
+
+**MIDI-Dateien** auf das Fenster ziehen oder über **File → Import a MIDI file** öffnen. Vor dem Import lässt sich je Stimme wählen, auf welche Spur sie kommt. **File → Export the pattern as MIDI** schreibt das ganze Pattern, das Menü einer Spur nur diese Spur.
+
 | Taste | Wirkung |
 | --- | --- |
 | Leertaste | Abspielen, Stopp |
@@ -63,6 +80,19 @@ Die Zeile am unteren Rand erklärt immer das Bedienelement unter dem Mauszeiger.
 | `Strg S` | Sofort speichern |
 | Pfeile, `Enter`, `+`, `-`, `Entf` | Im Raster bewegen, setzen, Stärke ändern, löschen |
 | `Alt Enter` oder Alt und Klick | Roll |
+
+In der Piano Roll:
+
+| Taste | Wirkung |
+| --- | --- |
+| `B` / `V` | Zeichnen / Auswählen |
+| `Enter` | Note am Cursor schreiben und weiterrücken |
+| Pfeile | Auswahl verschieben, ohne Auswahl den Cursor |
+| Umschalt und Pfeile | hoch, runter: Oktave. links, rechts: Länge |
+| `,` / `.` | Vorige / nächste Note auswählen |
+| `Strg A` / `C` / `X` / `V` / `D` | Alles auswählen / kopieren / ausschneiden / einfügen / dahinter wiederholen |
+| `Q` / `Entf` / `Esc` | Quantisieren / löschen / Auswahl aufheben |
+| `Z` / `X` | Oktave tiefer / höher, wenn die Buchstaben Noten spielen |
 
 ## Speichern
 

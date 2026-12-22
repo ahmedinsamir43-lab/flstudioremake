@@ -1,6 +1,7 @@
 import { newId } from '../core/id'
 import { parseProject, ProjectFormatError } from '../core/migrations'
 import type { Project } from '../core/schema'
+import { download, fileName } from './download'
 
 export const FILE_EXTENSION = '.beatforge'
 const FORMAT = 'beatforge-project'
@@ -25,15 +26,7 @@ export function deserializeProject(text: string): Project {
   return { ...parseProject('project' in data ? data.project : null), id: newId() }
 }
 
-export const projectFileName = (project: Project) =>
-  `${project.name.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Project'}${FILE_EXTENSION}`
+export const projectFileName = (project: Project) => fileName(project.name, FILE_EXTENSION)
 
-/** The desktop build will replace this with a native save dialog. */
-export function downloadProject(project: Project): void {
-  const url = URL.createObjectURL(new Blob([serializeProject(project)], { type: 'application/json' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = projectFileName(project)
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
-}
+export const downloadProject = (project: Project) =>
+  download(projectFileName(project), serializeProject(project), 'application/json')

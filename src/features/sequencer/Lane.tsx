@@ -7,12 +7,12 @@ import type { MusicalKey, Note, Project, Track } from '../../core/schema'
 import { notesAtStep, SHIFT_RANGE, updateStep, type StepPatch } from '../../core/steps'
 import { clamp, ticksToSeconds } from '../../core/timing'
 import { edit, useProject } from '../../state/projectStore'
-import { heatStyle } from '../../ui/heat'
+import { forceStyle } from '../../ui/force'
 import { announce } from '../../ui/hint'
 import { Beats } from './Beats'
 import { measureCells, stepAt, type Cell, type Grid } from './geometry'
 
-const LANE_HEIGHT = 104
+const LANE_HEIGHT = 96
 /** Height of the blocks that carry a value, like a note name. */
 const BLOCK = 16
 /** Reach of the pitch lane in semitones, both ways. */
@@ -58,7 +58,7 @@ export const LANE_MODES: readonly LaneMode[] = [
     draw: (note) => (
       <span
         className="pad-fill"
-        style={{ ...heatStyle(note.velocity), height: `${(note.velocity / 127) * 100}%` }}
+        style={{ ...forceStyle(note.velocity), height: `${(note.velocity / 127) * 100}%` }}
       />
     ),
   },
@@ -143,7 +143,7 @@ function Block(props: { height: number; middle?: boolean; children: ReactNode })
     <>
       {props.middle && <span className="absolute inset-x-0 top-1/2 h-px bg-line-strong" />}
       <span
-        className="tabular absolute inset-x-0 flex items-center justify-center overflow-hidden rounded-xs bg-ink text-xs leading-none text-panel"
+        className="tabular absolute inset-x-0 flex items-center justify-center overflow-hidden rounded-xs bg-track text-xs leading-none text-on-track"
         style={{ height: BLOCK, top: `calc(${top * 100}% - ${top * BLOCK}px)` }}
       >
         <span className="group-data-narrow/lane:hidden">{props.children}</span>

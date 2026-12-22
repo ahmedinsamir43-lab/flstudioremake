@@ -15,6 +15,8 @@ interface Props {
   format: (value: number) => string
   hint?: string
   size?: number
+  /** `log` gives every octave the same room, for frequencies and times. */
+  curve?: 'linear' | 'log'
   /** Without a visible label only the knob is drawn. */
   compact?: boolean
   onChange: (value: number, gesture: string) => void
@@ -45,12 +47,21 @@ export function Knob({
   origin = min,
   format,
   hint,
-  size = 40,
+  size = 38,
+  curve = 'linear',
   compact,
   onChange,
 }: Props) {
   const drag = useRef<{ y: number; value: number; gesture: string } | null>(null)
-  const angleOf = (v: number) => ((v - min) / (max - min)) * SWEEP - SWEEP / 2
+  const isLog = curve === 'log'
+  /** Between a value and its place on the dial, from 0 to 1. */
+  const toDial = (v: number) =>
+    isLog ? Math.log(v / min) / Math.log(max / min) : (v - min) / (max - min)
+  const fromDial = (d: number) => {
+    const place = clamp(d, 0, 1)
+    return isLog ? min * (max / min) ** place : min + place * (max - min)
+  }
+  const angleOf = (v: number) => toDial(v) * SWEEP - SWEEP / 2
   const angle = angleOf(value)
 
   const set = (next: number, gesture: string) => {
@@ -67,10 +78,18 @@ export function Knob({
     const start = drag.current
     if (!start) return
     const speed = event.shiftKey ? 0.2 : 1
-    const delta = ((start.y - event.clientY) / DRAG_RANGE) * (max - min) * speed
-    set(start.value + delta, start.gesture)
+    const delta = ((start.y - event.clientY) / DRAG_RANGE) * speed
+    set(fromDial(toDial(start.value) + delta), start.gesture)
   }
   const onKeyDown = (event: KeyboardEvent) => {
+    if (isLog) {
+      const share = { ArrowUp: 0.02, ArrowRight: 0.02, ArrowDown: -0.02, ArrowLeft: -0.02, PageUp: 0.1, PageDown: -0.1 }
+      const by = share[event.key as keyof typeof share]
+      if (by === undefined) return
+      event.preventDefault()
+      set(fromDial(toDial(value) + by), `knob-key-${label}`)
+      return
+    }
     const big = (max - min) / 10
     const moves: Record<string, number> = {
       ArrowUp: step,
@@ -110,13 +129,13 @@ export function Knob({
           <path
             d={arc(-SWEEP / 2, SWEEP / 2, 44)}
             fill="none"
-            stroke="var(--line-strong)"
-            strokeWidth="6"
+            stroke="var(--well)"
+            strokeWidth="9"
           />
           {Math.abs(angle - angleOf(origin)) > 1 && (
-            <path d={arc(angleOf(origin), angle, 44)} fill="none" stroke="var(--ink)" strokeWidth="6" />
+            <path d={arc(angleOf(origin), angle, 44)} fill="none" stroke="var(--track, var(--ink-2))" strokeWidth="9" />
           )}
-          <circle cx="50" cy="50" r="32" fill="var(--raised)" stroke="var(--line-strong)" strokeWidth="2" />
+          <circle cx="50" cy="50" r="33" fill="var(--raised)" stroke="var(--line-strong)" strokeWidth="3" />
           <line
             x1="50"
             y1="21"

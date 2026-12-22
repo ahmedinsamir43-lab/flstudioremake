@@ -11,10 +11,20 @@ import { EditableText } from '../../ui/EditableText'
 import { Menu } from '../../ui/Menu'
 import { PatternPrint } from './PatternPrint'
 
-export function PatternBar({ project, pattern }: { project: Project; pattern: Pattern }) {
+interface Props {
+  project: Project
+  pattern: Pattern
+  /** What the length is counted in. */
+  unit?: 'steps' | 'bars'
+}
+
+/** The usual lengths, plus whatever an imported pattern brought along. */
+const lengthsWith = (bars: number) => [...new Set([1, 2, 4, 8, bars])].sort((a, b) => a - b)
+
+export function PatternBar({ project, pattern, unit = 'steps' }: Props) {
   const barSteps = stepsPerBar(project.timeSignature)
   return (
-    <div className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-panel pr-3 pl-2">
+    <div className="flex h-11 shrink-0 items-center gap-1 border-b border-line bg-ground pr-2 pl-2">
       <div
         role="tablist"
         aria-label="Patterns"
@@ -33,7 +43,7 @@ export function PatternBar({ project, pattern }: { project: Project; pattern: Pa
               onKeyDown={(event) => event.key === 'Enter' && selectPattern(item.id)}
               className={cx(
                 // The bar scrolls and would cut off an outline that sits outside.
-                'flex h-10 max-w-52 shrink-0 -outline-offset-2 items-center gap-2.5 rounded-md pr-3 pl-1.5 transition-colors',
+                'flex h-8 max-w-52 shrink-0 -outline-offset-2 items-center gap-2 rounded-md pr-2.5 pl-1 transition-colors',
                 active ? 'bg-raised text-ink' : 'text-ink-2 hover:bg-raised/60 hover:text-ink',
               )}
             >
@@ -41,7 +51,7 @@ export function PatternBar({ project, pattern }: { project: Project; pattern: Pa
                 tracks={project.tracks}
                 timeSignature={project.timeSignature}
                 pattern={item}
-                className="h-7 w-12 shrink-0 rounded-xs bg-well"
+                className="h-6 w-11 shrink-0 rounded-xs bg-well"
               />
               <EditableText
                 value={item.name}
@@ -84,14 +94,14 @@ export function PatternBar({ project, pattern }: { project: Project; pattern: Pa
         )}
       />
       <div className="ml-auto flex shrink-0 items-center gap-2.5 pl-4">
-        <span className="text-sm text-ink-3 max-sm:hidden">Steps</span>
+        <span className="text-sm text-ink-3 max-sm:hidden">{unit === 'bars' ? 'Bars' : 'Steps'}</span>
         <Segmented
-          label="Pattern length in steps"
+          label={`Pattern length in ${unit}`}
           value={pattern.bars}
           onChange={(bars) => edit('pattern length', (p) => setPatternBars(p, pattern.id, bars))}
-          options={[1, 2, 4].map((bars) => ({
+          options={lengthsWith(pattern.bars).map((bars) => ({
             value: bars,
-            label: String(bars * barSteps),
+            label: String(unit === 'bars' ? bars : bars * barSteps),
             hint:
               bars > pattern.bars
                 ? `${bars} bars. Repeats what you have into the new bars`

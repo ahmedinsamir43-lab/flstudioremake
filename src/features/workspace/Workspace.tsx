@@ -1,14 +1,17 @@
 import { useState } from 'react'
 import { useCompact } from '../../app/hooks'
+import { midiFileIn, readMidi, usePendingMidi } from '../../app/midiFiles'
 import { useProject } from '../../state/projectStore'
 import { updateSettings, useSettings } from '../../state/settingsStore'
+import { showToast } from '../../state/toastStore'
+import { useView } from '../../state/viewStore'
 import { LibraryPanel } from '../library/LibraryPanel'
 import { SettingsDialog } from '../settings/SettingsDialog'
-import { TransportBar } from '../transport/TransportBar'
+import { MidiImportDialog } from './MidiImportDialog'
 import { ProjectDialog } from './ProjectDialog'
 import { StatusBar } from './StatusBar'
 import { TopBar } from './TopBar'
-import { VIEWS, type ViewId } from './views'
+import { VIEWS } from './views'
 
 /** The frame every editor lives in. */
 export function Workspace() {
@@ -17,23 +20,35 @@ export function Workspace() {
   const pinned = useSettings((s) => s.libraryOpen)
   const [drawer, setDrawer] = useState(false)
   const libraryOpen = compact ? drawer : pinned
-  const [view, setView] = useState<ViewId>('beat')
+  const view = useView((s) => s.view)
   const [dialog, setDialog] = useState<'details' | 'settings' | null>(null)
+  const midi = usePendingMidi((s) => s.file)
   if (!project) return null
 
   const active = VIEWS.find((v) => v.id === view)
   const Stage = active?.ready ? active.component : null
 
   return (
-    <div className="flex h-full flex-col overflow-hidden">
+    <div
+      className="flex h-full flex-col overflow-hidden"
+      onDragOver={(event) => {
+        // Only files. Sounds from the library have their own places to land.
+        if (event.dataTransfer.types.includes('Files')) event.preventDefault()
+      }}
+      onDrop={(event) => {
+        if (!event.dataTransfer.types.includes('Files')) return
+        event.preventDefault()
+        const file = midiFileIn(event.dataTransfer.files)
+        if (file) void readMidi(file)
+        else showToast('Drop a MIDI file here. Samples of your own come in phase 4')
+      }}
+    >
       <TopBar
         project={project}
-        view={view}
         libraryOpen={libraryOpen}
         onLibrary={() =>
           compact ? setDrawer(!drawer) : updateSettings({ libraryOpen: !pinned })
         }
-        onView={setView}
         onDetails={() => setDialog('details')}
         onSettings={() => setDialog('settings')}
       />
@@ -41,16 +56,16 @@ export function Workspace() {
         {libraryOpen && (
           <aside
             aria-label="Sound library"
-            className="w-66 shrink-0 border-r border-line-strong bg-panel max-wide:absolute max-wide:inset-y-0 max-wide:left-0 max-wide:z-30"
+            className="w-60 shrink-0 border-r border-line-strong bg-panel max-wide:absolute max-wide:inset-y-0 max-wide:left-0 max-wide:z-30"
           >
             <LibraryPanel />
           </aside>
         )}
         <main className="flex min-w-0 flex-1">{Stage && <Stage />}</main>
       </div>
-      <TransportBar project={project} />
       <StatusBar />
       {dialog === 'details' && <ProjectDialog project={project} onClose={() => setDialog(null)} />}
+      {midi && <MidiImportDialog file={midi} project={project} />}
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
     </div>
   )

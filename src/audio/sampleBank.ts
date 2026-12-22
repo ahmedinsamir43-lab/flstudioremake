@@ -1,4 +1,11 @@
+import type { Project } from '../core/schema'
 import { findSound } from '../library/catalog'
+
+/** The sounds a project needs as samples. Synthesizers need none. */
+export const samplesOf = (project: Project): string[] =>
+  project.tracks.flatMap(({ instrument }) =>
+    instrument.type === 'sampler' ? [instrument.soundId] : [],
+  )
 
 export type SampleErrorHandler = (soundId: string, error: unknown) => void
 
@@ -48,6 +55,7 @@ export class SampleBank {
   private async decode(soundId: string): Promise<AudioBuffer> {
     const sound = findSound(soundId)
     if (!sound) throw new Error(`Unknown sound: ${soundId}`)
+    if (sound.source.kind !== 'code') throw new Error(`${soundId} is not a sample`)
     // Give the audio thread and the UI room between two rendered sounds.
     await Promise.resolve()
     const data = sound.source.render(this.sampleRate)

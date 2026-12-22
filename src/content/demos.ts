@@ -1,4 +1,4 @@
-import type { Recipe } from './recipe'
+import { chord, type Recipe } from './recipe'
 
 /** Finished ideas with several patterns, to take apart and learn from. */
 export const demos: readonly Recipe[] = [
@@ -18,6 +18,7 @@ export const demos: readonly Recipe[] = [
       bass: { name: '808', sound: 'factory.808.scorch', gainDb: -6 },
       bell: { name: 'Bell', sound: 'factory.bell.struck', gainDb: -8 },
       pluck: { name: 'Pluck', sound: 'factory.pluck.nylon', gainDb: -10, pan: 0.25 },
+      pad: { name: 'Pad', sound: 'factory.synth.smoke', gainDb: -7 },
       fx: { name: 'Quench', sound: 'factory.fx.quench', gainDb: -10 },
     },
     patterns: [
@@ -35,6 +36,7 @@ export const demos: readonly Recipe[] = [
             [20, 2, 6],
             [24, -1, 7],
           ],
+          pad: [...chord(0, 16, 7, [0, 3, 7]), ...chord(16, 10, 7, [-4, 0, 3]), ...chord(26, 6, 7, [-5, -1, 2])],
           fx: '7... .... .... .... .... .... .... ....',
         },
       },
@@ -63,6 +65,7 @@ export const demos: readonly Recipe[] = [
             [22, 2, 5],
             [24, -1, 6],
           ],
+          pad: [...chord(0, 16, 5, [0, 3, 7]), ...chord(16, 10, 5, [-4, 0, 3]), ...chord(26, 6, 5, [-5, -1, 2])],
         },
       },
       {
@@ -109,6 +112,7 @@ export const demos: readonly Recipe[] = [
             [26, 2, 6],
             [30, -1, 5],
           ],
+          pad: [...chord(0, 16, 6, [0, 3, 7]), ...chord(16, 10, 6, [-4, 0, 3]), ...chord(26, 6, 6, [-5, -1, 2])],
           fx: '6... .... .... .... .... .... .... ....',
         },
       },

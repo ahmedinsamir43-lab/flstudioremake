@@ -8,6 +8,7 @@ import {
   type Pattern,
   type Project,
   type TimeSignature,
+  type TrackColor,
 } from '../core/schema'
 import { laneGrid } from '../core/grid'
 import { findSound } from '../library/catalog'
@@ -21,12 +22,13 @@ import { findSound } from '../library/catalog'
  * only there for reading. Drums on another grid name it: `{ grid, steps }`.
  *
  * Tonal parts: `[step, interval, force]`, with the interval in semitones from
- * the key's root note closest to the sound.
+ * the key's root note closest to the sound. A fourth number is the length in
+ * steps, which matters for sounds that hold. Without it a note is one step long.
  */
 export type Part =
   | string
   | { grid: Division; steps: string }
-  | readonly (readonly [step: number, interval: number, force: number])[]
+  | readonly (readonly [step: number, interval: number, force: number, length?: number])[]
 
 export interface RecipeTrack {
   name: string
@@ -35,6 +37,7 @@ export interface RecipeTrack {
   pan?: number
   chokeGroup?: string
   length?: number
+  color?: TrackColor
 }
 
 export interface Recipe {
@@ -54,6 +57,8 @@ interface Hit {
   step: number
   interval: number
   force: number
+  /** In steps. */
+  length: number
   repeat: number
   chance: number
 }
@@ -61,7 +66,14 @@ interface Hit {
 /** The hits of a part and how many steps it is long, if it says so. */
 export function readPart(part: Part): { grid: Division; hits: Hit[]; length: number | null } {
   if (typeof part !== 'string' && !('steps' in part)) {
-    const hits = part.map(([step, interval, force]) => ({ step, interval, force, repeat: 1, chance: CHANCE_MAX }))
+    const hits = part.map(([step, interval, force, length = 1]) => ({
+      step,
+      interval,
+      force,
+      length,
+      repeat: 1,
+      chance: CHANCE_MAX,
+    }))
     return { grid: '1/16', hits, length: null }
   }
   const { grid, steps } = typeof part === 'string' ? { grid: '1/16' as const, steps: part } : part
@@ -71,10 +83,16 @@ export function readPart(part: Part): { grid: Division; hits: Hit[]; length: num
     const force = Number(cell[0])
     if (!force) throw new Error(`Cannot read ${cell} in ${steps}`)
     const repeat = cell.split("'").length
-    return [{ step, interval: 0, force, repeat, chance: cell.endsWith('?') ? 50 : CHANCE_MAX }]
+    return [
+      { step, interval: 0, force, length: 1, repeat, chance: cell.endsWith('?') ? 50 : CHANCE_MAX },
+    ]
   })
   return { grid, hits, length: cells.length }
 }
+
+/** One chord for a tonal part: `chord(16, 8, 5, [0, 3, 7])` holds three notes for eight steps. */
+export const chord = (step: number, length: number, force: number, intervals: readonly number[]) =>
+  intervals.map((interval) => [step, interval, force, length] as const)
 
 const velocityOf = (force: number) => Math.round((force / 9) * 127)
 
@@ -87,7 +105,8 @@ export function buildProject(recipe: Recipe, name = recipe.name): Project {
     track.channel.gainDb = spec.gainDb ?? 0
     track.channel.pan = spec.pan ?? 0
     track.chokeGroup = spec.chokeGroup ?? null
-    track.instrument.length = spec.length ?? 1
+    if (spec.color) track.color = spec.color
+    if (track.instrument.type === 'sampler') track.instrument.length = spec.length ?? 1
     return { slot, sound, track }
   })
 
@@ -101,12 +120,13 @@ export function buildProject(recipe: Recipe, name = recipe.name): Project {
       if (division !== '1/16') pattern.divisions[id] = division
       const { cells, cellTicks } = laneGrid(pattern, id, timeSignature)
       const root = defaultPitch(target.sound, recipe.key)
-      pattern.lanes[id] = hits.map(({ step, interval, force, repeat, chance }) => {
-        if (step >= cells) throw new Error(`Recipe ${recipe.id}: ${slot} has a hit after the end`)
+      pattern.lanes[id] = hits.map(({ step, interval, force, length, repeat, chance }) => {
+        if (step + length > cells)
+          throw new Error(`Recipe ${recipe.id}: ${slot} has a note past the end`)
         return {
           id: newId(),
           start: step * cellTicks,
-          duration: cellTicks,
+          duration: length * cellTicks,
           pitch: root + interval,
           velocity: velocityOf(force),
           repeat,

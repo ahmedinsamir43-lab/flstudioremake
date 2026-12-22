@@ -3,31 +3,107 @@
 @import '@fontsource-variable/sofia-sans-extra-condensed';
 
 /*
- * Design tokens. The idea behind them is in docs/DESIGN.md: surfaces are bare
- * steel and stay grey, colour is reserved for force. The heat scale follows the
- * oxide colours steel runs through when it is tempered: straw, bronze, plum,
- * blue. On both themes a harder hit stands out more from the ground.
+ * Design tokens. The idea behind them is in docs/DESIGN.md: a workshop at night.
+ * Benches and tools are slate grey steel, every track is a metal with a colour
+ * of its own, and how much of it shows is how hard a note is struck. Amber is
+ * what glows: the one main action, the active view, the focus.
  */
 :root {
+  color-scheme: dark;
+  /* From the bottom of a groove to the top of a button. */
+  --well: #151b20;
+  --ground: #1c242a;
+  --panel: #28323a;
+  --bar: #323e48;
+  --raised: #3d4a55;
+  --pad: #44525e;
+  --pad-alt: #34404a;
+  --bevel: rgb(255 255 255 / 0.05);
+  --shade: rgb(0 0 0 / 0.32);
+  --ink: #edf2f5;
+  --ink-2: #c3ced6;
+  --ink-3: #b0bcc5;
+  --line: rgb(9 13 16 / 0.42);
+  --line-strong: rgb(9 13 16 / 0.72);
+  --edge: rgb(214 228 238 / 0.2);
+  --accent: #f4b254;
+  --accent-hover: #ffc674;
+  --on-accent: #22170a;
+  --record: #ff8676;
+  --flash: #ffffff;
+  --playhead: rgb(237 242 245 / 0.1);
+
+  --row-white: #29343c;
+  --row-black: #212a31;
+  --row-key: #34444f;
+  --grid-line: #1a2127;
+  --grid-beat: #12181c;
+  --grid-bar: #6b7d8a;
+
+  --track-rust: #dd6f58;
+  --track-ember: #ee9350;
+  --track-brass: #dbbb52;
+  --track-moss: #9fbc5e;
+  --track-verdigris: #5dba9f;
+  --track-cobalt: #64a3e6;
+  --track-indigo: #9296ee;
+  --track-violet: #b98be6;
+  --track-plum: #dd82b6;
+  --track-ash: #a7b7c2;
+  --on-track: #11171b;
+
+  --heat-1: #5a5747;
+  --heat-2: #7a6b42;
+  --heat-3: #9c7c3f;
+  --heat-4: #bd7e46;
+  --heat-5: #cb7867;
+  --heat-6: #c47ba4;
+  --heat-7: #a893df;
+  --heat-8: #a6c4ff;
+}
+
+:root[data-theme='day'] {
   color-scheme: light;
-  --ground: #cdd2d5;
-  --panel: #e1e4e6;
-  --raised: #f2f4f5;
-  --well: #c6cbce;
-  --pad: #b9bfc4;
-  --pad-alt: #c3c9cd;
-  --bevel: rgb(20 24 27 / 0.1);
-  --ink: #14181b;
-  --ink-2: #3c444a;
-  --ink-3: #4c555c;
-  --line: rgb(20 24 27 / 0.13);
-  --line-strong: rgb(20 24 27 / 0.28);
-  --accent: #263f94;
-  --accent-hover: #1d3380;
-  --on-accent: #f5f7fc;
+  --well: #bcc5cb;
+  --ground: #cbd2d7;
+  --panel: #dde2e6;
+  --bar: #e8ecef;
+  --raised: #f6f8f9;
+  --pad: #a9b4bc;
+  --pad-alt: #b9c3ca;
+  --bevel: rgb(255 255 255 / 0.35);
+  --shade: rgb(20 28 34 / 0.12);
+  --ink: #12181c;
+  --ink-2: #35414a;
+  --ink-3: #434f58;
+  --line: rgb(20 28 34 / 0.15);
+  --line-strong: rgb(20 28 34 / 0.3);
+  --edge: rgb(20 28 34 / 0.2);
+  --accent: #93480a;
+  --accent-hover: #7a3a05;
+  --on-accent: #fff8ef;
   --record: #b3261e;
   --flash: #ffffff;
-  --playhead: rgb(20 24 27 / 0.11);
+  --playhead: rgb(20 28 34 / 0.1);
+
+  --row-white: #d9dfe3;
+  --row-black: #cad2d7;
+  --row-key: #eaeef1;
+  --grid-line: #bdc6cc;
+  --grid-beat: #a3afb7;
+  --grid-bar: #5d6c77;
+
+  --track-rust: #ae422c;
+  --track-ember: #b0560f;
+  --track-brass: #846600;
+  --track-moss: #54701a;
+  --track-verdigris: #1a7460;
+  --track-cobalt: #2465ad;
+  --track-indigo: #4a4fbb;
+  --track-violet: #7a41b0;
+  --track-plum: #a2387a;
+  --track-ash: #54656f;
+  --on-track: #ffffff;
 
   --heat-1: #e9dfb4;
   --heat-2: #e4c97a;
@@ -39,37 +115,6 @@
   --heat-8: #223f97;
 }
 
-:root[data-theme='night'] {
-  color-scheme: dark;
-  --ground: #111315;
-  --panel: #191c1f;
-  --raised: #262a2e;
-  --well: #0c0e0f;
-  --pad: #24282c;
-  --pad-alt: #1e2225;
-  --bevel: rgb(0 0 0 / 0.35);
-  --ink: #e7eaec;
-  --ink-2: #aeb6bc;
-  --ink-3: #87919a;
-  --line: rgb(231 234 236 / 0.09);
-  --line-strong: rgb(231 234 236 / 0.24);
-  --accent: #a9c6ff;
-  --accent-hover: #c3d7ff;
-  --on-accent: #10182b;
-  --record: #ff6f61;
-  --flash: #ffffff;
-  --playhead: rgb(231 234 236 / 0.09);
-
-  --heat-1: #514a34;
-  --heat-2: #6f5f35;
-  --heat-3: #947237;
-  --heat-4: #b67640;
-  --heat-5: #c67262;
-  --heat-6: #c077a0;
-  --heat-7: #a48fdc;
-  --heat-8: #a3c2ff;
-}
-
 @theme inline {
   /* Below this the library is a drawer and the transport takes two rows. */
   --breakpoint-wide: 60rem;
@@ -78,7 +123,12 @@
   --color-panel: var(--panel);
   --color-raised: var(--raised);
   --color-well: var(--well);
+  --color-bar: var(--bar);
+  --color-pad: var(--pad);
   --color-pad-alt: var(--pad-alt);
+  --color-edge: var(--edge);
+  --color-track: var(--track);
+  --color-on-track: var(--on-track);
   --color-playhead: var(--playhead);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
@@ -143,7 +193,7 @@
   }
   * {
     scrollbar-width: thin;
-    scrollbar-color: var(--line-strong) transparent;
+    scrollbar-color: var(--edge) transparent;
   }
   dialog::backdrop {
     background: rgb(8 10 11 / 0.45);
@@ -154,19 +204,23 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* A pad: the well it sits in, the tint that says "on", the fill that says how hard. */
+/*
+ * A pad: steel that says which beat it is on, and inside it the metal of the
+ * track. How high it fills and how bright it is says how hard the hit is.
+ */
 @utility pad {
   position: relative;
   overflow: hidden;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-xs);
   background: var(--pad);
-  /* Milled into the surface, not sitting on top of it. */
-  box-shadow: inset 0 1px 0 var(--bevel);
+  box-shadow:
+    inset 0 1px 0 var(--bevel),
+    inset 0 -1px 0 var(--shade);
   &[data-alt] {
     background: var(--pad-alt);
   }
   &[data-on] {
-    background: color-mix(in oklab, var(--heat) 34%, var(--pad));
+    background: color-mix(in oklab, var(--track) 26%, var(--pad-alt));
   }
 }
 @utility pad-fill {
@@ -174,10 +228,11 @@
   left: 0;
   bottom: 0;
   width: 100%;
-  background: var(--heat);
+  --metal: color-mix(in oklab, var(--track) var(--force, 100%), var(--pad-alt));
+  background: var(--metal);
   /* May not play this time round, so it is only hatched in. */
   &[data-maybe] {
-    background: repeating-linear-gradient(-45deg, var(--heat) 0 2px, transparent 2px 5px);
+    background: repeating-linear-gradient(-45deg, var(--metal) 0 2px, transparent 2px 5px);
   }
   /* Lights up when the hit sounds, see usePlayhead. */
   &::after {
@@ -186,6 +241,20 @@
     inset: 0;
     background: var(--flash);
     opacity: 0;
+  }
+}
+
+/* The lamp of a track. It burns in the track's colour while the track can be heard. */
+@utility lamp {
+  display: block;
+  width: 8px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--shade);
+  transition: background-color 140ms;
+  &[data-lit] {
+    background: var(--track);
   }
 }
 
@@ -200,7 +269,7 @@
     background: linear-gradient(
       to right,
       var(--ink-2) var(--fill, 0%),
-      var(--line-strong) var(--fill, 0%)
+      var(--well) var(--fill, 0%)
     );
   }
   &::-moz-range-track {
@@ -209,7 +278,7 @@
     background: linear-gradient(
       to right,
       var(--ink-2) var(--fill, 0%),
-      var(--line-strong) var(--fill, 0%)
+      var(--well) var(--fill, 0%)
     );
   }
   &::-webkit-slider-thumb {
@@ -219,7 +288,7 @@
     margin-top: -8px;
     border-radius: 3px;
     border: 1px solid var(--line-strong);
-    background: linear-gradient(to right, transparent 4px, var(--ink) 4px 5px, transparent 5px),
+    background: linear-gradient(to right, transparent 4px, var(--accent) 4px 5px, transparent 5px),
       var(--raised);
   }
   &::-moz-range-thumb {
@@ -227,7 +296,7 @@
     height: 18px;
     border-radius: 3px;
     border: 1px solid var(--line-strong);
-    background: linear-gradient(to right, transparent 3px, var(--ink) 3px 4px, transparent 4px),
+    background: linear-gradient(to right, transparent 3px, var(--accent) 3px 4px, transparent 4px),
       var(--raised);
   }
 }

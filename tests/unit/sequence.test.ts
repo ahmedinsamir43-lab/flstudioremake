@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { updateChannel } from '../../src/core/commands'
+import { findPattern, updateChannel } from '../../src/core/commands'
+import { createNote, putNotes } from '../../src/core/notes'
 import type { Project } from '../../src/core/schema'
-import { collectClicks, collectNotes, isAudible, playsInPass } from '../../src/core/sequence'
+import { collectClicks, collectHeld, collectNotes, isAudible, playsInPass } from '../../src/core/sequence'
 import { setDivision, setStep, updateStep } from '../../src/core/steps'
 import { drumProject } from './helpers'
 
@@ -140,5 +141,29 @@ describe('isAudible', () => {
     const solo = updateChannel(project, a.trackId, { solo: true })
     expect(audible(solo)).toEqual([true, false])
     expect(audible(updateChannel(solo, a.trackId, { mute: true }))).toEqual([false, false])
+  })
+})
+
+describe('length of notes', () => {
+  const lengths = (project: Project, patternId: string) =>
+    collectNotes(project, findPattern(project, patternId)!, 0, 1920).map((e) => Math.round(e.length))
+
+  it('is handed on, follows swing and is shared by a roll', () => {
+    const { project, patternId, trackId } = drumProject([0, 1], { swing: 66 })
+    // The first 16th of a pair gets longer, the second shorter.
+    expect(lengths(project, patternId)).toEqual([158, 82])
+    const rolled = updateStep(project, patternId, trackId, 0, { repeat: 2 })
+    expect(lengths(rolled, patternId)).toEqual([79, 79, 82])
+  })
+
+  it('lets a start in the middle pick up what is still held', () => {
+    const { project, patternId, trackId } = drumProject([])
+    const long = createNote({ start: 0, duration: 960, pitch: 60, velocity: 100 })
+    const short = createNote({ start: 0, duration: 120, pitch: 64, velocity: 100 })
+    const next = putNotes(project, patternId, trackId, [long, short])
+    const held = collectHeld(next, findPattern(next, patternId)!, 480)
+    expect(held.map((e) => [e.note.id, e.length])).toEqual([[long.id, 480]])
+    expect(collectHeld(next, findPattern(next, patternId)!, 0)).toEqual([])
+    expect(collectHeld(next, findPattern(next, patternId)!, 960)).toEqual([])
   })
 })

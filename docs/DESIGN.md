@@ -1,28 +1,38 @@
-# Designkonzept: Anlassfarben
+# Designkonzept: Werkstatt bei Nacht
 
-Erhitzt ein Schmied blanken Stahl, läuft das Metall durch eine feste Farbfolge: Stroh, Bronze, Pflaume, Blau. Die Farbe verrät, wie viel Hitze im Stück steckt. BEATFORGE nimmt diese Skala als Maß für die Kraft eines Schlags.
+BEATFORGE sieht aus wie ein Werkzeugtisch, an dem nachts gearbeitet wird. Tisch und Werkzeug sind schiefergrauer Stahl und treten zurück. Farbe haben nur die Werkstücke: Jede Spur ist ein eigenes Metall.
 
-Daraus folgt die eine Regel, an der alles hängt: **Farbe bedeutet Kraft.** Flächen, Knöpfe und Rahmen sind blanker Stahl und bleiben grau. Wer auf einen Beat schaut, sieht sofort, wo er leise und wo er hart ist.
+Daraus folgen zwei Regeln, an denen alles hängt:
+
+1. **Die Farbe sagt, welche Spur es ist.** Kick, Hi-Hat und Pad erkennt man in jeder Ansicht am selben Ton.
+2. **Die Menge der Farbe sagt, wie viel Kraft dahintersteckt.** Ein harter Schlag füllt sein Feld, ein leiser nur den unteren Rand.
+
+## Vorbild und Eigenes
+
+Die Arbeitsweise orientiert sich an FL Studio: eine dunkle, dichte Oberfläche, Spuren mit Reglern direkt neben dem Raster, eine Piano Roll mit Anschlagstärke darunter, alles Wichtige ohne Umweg erreichbar. Das ist Inspiration, keine Kopie. Farben, Formen, Symbole, Beschriftungen und Logo sind eigene, und so soll es bleiben. Nichts aus FL Studio wird übernommen oder nachgezeichnet.
 
 ## Farben
 
-Definiert sind sie als Variablen in `src/styles.css`, je einmal für Tag und Nacht. Tailwinds Standardpalette ist abgeschaltet, eine fremde Farbe fällt also beim Bauen auf.
+Definiert sind sie als Variablen in `src/styles.css`, je einmal für Nacht und Tag. Nacht ist die Voreinstellung. Tailwinds Standardpalette ist abgeschaltet, eine fremde Farbe fällt also beim Bauen auf.
 
-| Rolle | Tag | Nacht |
-| --- | --- | --- |
-| Grund, Fläche, erhaben, vertieft | `ground` `panel` `raised` `well` | gleich |
-| Text: wichtig, normal, leise | `ink` `ink-2` `ink-3` | gleich |
-| Kraft in acht Stufen | `heat-1` Stroh bis `heat-8` Blau | heller statt dunkler |
-| Akzent | gebläuter Stahl | helles Anlassblau |
-| Aufnahme | `record`, Rot | `record`, Rot |
+| Rolle | Variablen |
+| --- | --- |
+| Flächen von tief nach hoch | `well` `ground` `panel` `bar` `raised` |
+| Leere Felder, jede zweite Viertel anders | `pad` `pad-alt` |
+| Text: wichtig, normal, leise | `ink` `ink-2` `ink-3` |
+| Spuren: Rost, Glut, Messing, Moos, Grünspan, Kobalt, Indigo, Violett, Pflaume, Asche | `track-*` |
+| Akzent, Bernstein | `accent` |
+| Aufnahme | `record` |
+| Pegel in acht Stufen | `heat-1` bis `heat-8` |
 
-- In beiden Themen hebt sich ein harter Schlag stärker vom Grund ab als ein leiser. Am Tag wird er dunkler, in der Nacht heller.
-- Der Akzent markiert die eine wichtigste Handlung und die aktive Ansicht. Er ist dieselbe Farbe wie volle Kraft.
-- Kraft steht nie nur in der Farbe: Die Füllhöhe des Felds zeigt sie auch, und Screenreader hören die Zahl.
-- Text erreicht auf jeder Fläche mindestens 4,5 zu 1.
+- Eine Spur bekommt ihre Farbe aus der Kategorie ihres Sounds. Im Spurmenü lässt sie sich ändern. `trackStyle` setzt sie einmal am Behälter, darunter heißt sie überall `track`.
+- Der Akzent markiert die eine wichtigste Handlung, die aktive Ansicht, den Fokus und eingeschaltete Schalter. Er ist nie Dekoration.
+- Eingeschaltete Schalter liegen vertieft, mit bernsteinfarbenem Symbol. Der gewählte Wert in einer Gruppe liegt erhaben.
+- Die Anlassfarben des Stahls (Stroh bis Blau) gehören dem Ausgangsstreifen und dem Logo. Dort bedeuten sie Pegel.
+- Nichts steht nur in der Farbe: Kraft zeigt auch die Füllhöhe, Spuren haben Nummer und Namen, und Screenreader hören die Zahl.
+- Text erreicht auf jeder Fläche mindestens 4,5 zu 1, Schrift auf Spurfarben ebenso.
 - Keine Verläufe zwischen Farbtönen, kein Leuchten, keine bunten Schatten.
-- Was keine Kraft ist, bekommt auch keine Farbe: Roll, Chance und Timing sind im Editor grau, mit der Zahl daneben.
-- Im Feld zeigt sich alles an der Form. Ein Roll ist in Streifen geschnitten, ein Schlag neben dem Raster sitzt versetzt, ein ungewisser Schlag ist nur schraffiert.
+- Im Feld zeigt sich alles Weitere an der Form. Ein Roll ist in Streifen geschnitten, ein Schlag neben dem Raster sitzt versetzt, ein ungewisser Schlag ist nur schraffiert.
 
 ## Schrift
 
@@ -33,23 +43,31 @@ Drei Größen genügen: 12,5 px für Beiwerk, 14 px für Bedienung, 15 px für T
 ## Form
 
 - Radien: 4 px für Felder, 6 px für Bedienelemente, 10 px für Karten und Dialoge.
-- Felder sind in die Fläche eingelassen, eine dunkle Kante oben genügt dafür. Karten schweben nicht.
+- Eingaben und Anzeigen sind in die Fläche eingelassen, Knöpfe stehen heraus. Eine Kante genügt dafür.
 - Trennlinien statt Kästen. Abstände auf dem 4-px-Raster.
+- Dicht, aber geordnet: Zeilen sind 28 bis 40 px hoch, Regler, Namen und Felder stehen in festen Spalten.
 
 ## Wiederkehrende Zeichen
 
-- **Pattern-Abdruck:** Jedes Projekt und jedes Pattern zeigt sein eigenes Muster im Kleinen. Man erkennt einen Beat, bevor man den Namen liest.
+- **Lampe:** der schmale Streifen vor jeder Spur. Leuchtet er in ihrer Farbe, ist sie zu hören. Ein Klick schaltet sie stumm.
+- **Pattern-Abdruck:** Jedes Projekt und jedes Pattern zeigt sein eigenes Muster im Kleinen, in den Farben der Spuren. Man erkennt einen Beat, bevor man den Namen liest.
 - **Ausgangsstreifen:** Der Pegel ist ein Stahlstreifen, der dort anläuft, wo es laut war.
 - **Marke:** vier Felder, die von Stroh bis Blau ansteigen.
 
 ## Bedienung
 
-Eine Geste, mehrere Richtungen, ohne Werkzeugwechsel:
+Oben steht, was immer gilt: Datei, Transport, Ausgang, darunter die Ansichten. Links liegt die Bibliothek, in der Mitte der Editor, rechts klappt auf, was zur Spur gehört.
 
-- Klick setzt oder löscht.
-- Halten und hoch oder runter ziehen formt die Kraft.
-- Halten und seitlich ziehen malt oder löscht.
-- Umschalt setzt einen Akzent, Alt einen Roll.
+Eine Geste, mehrere Richtungen, möglichst ohne Werkzeugwechsel:
+
+| | Step Sequencer | Piano Roll |
+| --- | --- | --- |
+| Klick | setzt oder löscht | setzt |
+| Ziehen | hoch, runter formt die Kraft, seitlich malt | nach rechts hält die Note länger |
+| Alt | Roll | ohne Raster, auch neben der Tonart |
+| Umschalt | Akzent | kopiert beim Ziehen |
+
+In der Bibliothek und bei den Akkorden gilt dasselbe: **einmal drücken hört, doppelklicken benutzt.**
 
 Die Hinweiszeile unten erklärt das Element unter dem Zeiger. Dadurch kommen die Bildschirme ohne Hilfetexte und Tooltips aus. Jedes neue Bedienelement bekommt ein `data-hint`.
 
@@ -59,7 +77,7 @@ Rückgängig statt Rückfrage: Löschen passiert sofort und lässt sich zurückh
 
 ## Regeln für neue Ansichten
 
-1. Farbe nur für Kraft oder Pegel. Spuren und Clips bekommen keine eigenen Farben, sie zeigen ihren Abdruck.
+1. Farbe nur für Spuren und Pegel, dazu der Akzent. Clips im Arrangement und Kanäle im Mixer tragen die Farbe ihrer Spur.
 2. Jede Ansicht hat einen Gegenstand, der Platz und Farbe bekommt. Der Rest tritt zurück.
 3. Was noch nicht funktioniert, ist gesperrt und sagt, wann es kommt.
 4. Zählzeiten stehen in allen Spuren exakt untereinander, egal welches Raster eine Spur hat.

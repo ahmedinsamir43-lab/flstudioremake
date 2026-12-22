@@ -30,7 +30,7 @@ export function Segmented<T extends string | number>({
           data-hint={option.hint}
           onClick={() => !option.disabled && onChange(option.value)}
           className={cx(
-            'h-7 flex-1 rounded-sm px-2.5 text-sm transition-colors',
+            'h-7 flex-1 rounded-sm px-2.5 text-sm whitespace-nowrap transition-colors',
             option.value === value ? 'bg-raised text-ink' : 'text-ink-2 hover:text-ink',
             option.disabled && 'opacity-45 hover:text-ink-2',
           )}

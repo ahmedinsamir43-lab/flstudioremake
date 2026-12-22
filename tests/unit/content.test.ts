@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { demos } from '../../src/content/demos'
-import { buildProject, readPart } from '../../src/content/recipe'
+import { buildProject, chord, readPart } from '../../src/content/recipe'
 import { emptyRecipe, templates } from '../../src/content/templates'
 import { isInKey } from '../../src/core/music'
 import { parseProject } from '../../src/core/migrations'
@@ -27,8 +27,8 @@ describe.each(recipes.map((r) => [r.name, r] as const))('%s', (_name, recipe) =>
     })
     for (const pattern of project.patterns) {
       const end = patternTicks(pattern, project.timeSignature)
-      const starts = Object.values(pattern.lanes).flatMap((notes) => notes.map((n) => n.start))
-      expect(Math.max(0, ...starts)).toBeLessThan(end)
+      const ends = Object.values(pattern.lanes).flatMap((notes) => notes.map((n) => n.start + n.duration))
+      expect(Math.max(0, ...ends)).toBeLessThanOrEqual(end)
     }
   })
 
@@ -53,6 +53,14 @@ describe('readPart', () => {
       [2, 7, 3, 100],
       [4, 4, 1, 50],
       [6, 5, 2, 50],
+    ])
+  })
+  it('holds chords for as long as they say', () => {
+    const { hits } = readPart([...chord(8, 4, 6, [0, 7]), [12, 3, 5]])
+    expect(hits.map((h) => [h.step, h.interval, h.length])).toEqual([
+      [8, 0, 4],
+      [8, 7, 4],
+      [12, 3, 1],
     ])
   })
   it('refuses what it does not know', () => {

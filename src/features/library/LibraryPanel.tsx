@@ -4,12 +4,14 @@ import { addSoundAsTrack, assignSound } from '../../app/actions'
 import { loadKit } from '../../app/kits'
 import { engine } from '../../app/services'
 import type { Kit } from '../../core/kits'
+import type { TrackColor } from '../../core/schema'
 import { categories, findSound, GROUPS, searchSounds, type GroupId, type Sound } from '../../library/catalog'
 import { peaksOf } from '../../library/peaks'
 import { selectActiveTrack, useProject } from '../../state/projectStore'
 import { toggleFavourite, useSettings } from '../../state/settingsStore'
 import { Button, IconButton } from '../../ui/Button'
 import { cx } from '../../ui/cx'
+import { trackStyle } from '../../ui/force'
 import { Waveform } from '../../ui/Waveform'
 import { startSoundDrag } from './dragSound'
 import { KitList } from './KitList'
@@ -24,7 +26,7 @@ const KITS = 'Kits'
 export const LibraryPanel = memo(function LibraryPanel() {
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query.trim())
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set(['Kicks']))
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set(['drums/Kicks']))
   const [currentId, setCurrentId] = useState<string | null>(null)
   const [kit, setKit] = useState<Kit | null>(null)
   const favourites = useSettings((s) => s.favourites)
@@ -53,9 +55,9 @@ export const LibraryPanel = memo(function LibraryPanel() {
     if (track) assignSound(track.id, sound)
     else if (hasProject) addSoundAsTrack(sound)
   }
-  const toggle = (category: string) => {
+  const toggle = (id: string) => {
     const next = new Set(open)
-    if (!next.delete(category)) next.add(category)
+    if (!next.delete(id)) next.add(id)
     setOpen(next)
   }
 
@@ -78,11 +80,11 @@ export const LibraryPanel = memo(function LibraryPanel() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="relative shrink-0 p-3">
+      <div className="relative shrink-0 p-2">
         <Search
           size={16}
           strokeWidth={1.75}
-          className="pointer-events-none absolute top-1/2 left-5.5 -translate-y-1/2 text-ink-3"
+          className="pointer-events-none absolute top-1/2 left-4.5 -translate-y-1/2 text-ink-3"
         />
         <input
           type="text"
@@ -92,13 +94,13 @@ export const LibraryPanel = memo(function LibraryPanel() {
           placeholder="Search sounds"
           aria-label="Search sounds"
           data-hint="Search by name, type or character, like: soft kick"
-          className="h-9 w-full rounded-md border border-line bg-raised pr-8 pl-8.5 text-sm transition-colors placeholder:text-ink-3 hover:border-line-strong"
+          className="h-8 w-full rounded-md border border-line bg-well pr-8 pl-8 text-sm transition-colors placeholder:text-ink-3 hover:border-line-strong"
         />
         {query && (
           <IconButton
             label="Clear search"
             onClick={() => setQuery('')}
-            className="absolute! top-1/2 right-4 size-7! -translate-y-1/2"
+            className="absolute! top-1/2 right-3 size-6! -translate-y-1/2"
           >
             <X size={14} strokeWidth={1.75} />
           </IconButton>
@@ -117,7 +119,7 @@ export const LibraryPanel = memo(function LibraryPanel() {
         ) : (
           <>
             {hasProject && (
-              <Category name={KITS} open={open.has(KITS)} onToggle={toggle}>
+              <Category name={KITS} open={open.has(KITS)} onToggle={() => toggle(KITS)}>
                 <KitList currentId={kit?.id ?? null} onListen={listenToKit} onUse={loadKit} />
               </Category>
             )}
@@ -126,23 +128,24 @@ export const LibraryPanel = memo(function LibraryPanel() {
                 name={FAVOURITES}
                 count={favouriteSounds.length}
                 open={open.has(FAVOURITES)}
-                onToggle={toggle}
+                onToggle={() => toggle(FAVOURITES)}
               >
                 {list(favouriteSounds)}
               </Category>
             )}
             {(Object.keys(GROUPS) as GroupId[]).map((group) => (
               <section key={group} aria-label={GROUPS[group]}>
-                <h3 className="px-2 pt-4 pb-1 text-sm text-ink-3">{GROUPS[group]}</h3>
+                <h3 className="px-2 pt-3 pb-1 text-xs text-ink-3">{GROUPS[group]}</h3>
                 {categories
                   .filter((node) => node.group === group)
                   .map((node) => (
                     <Category
                       key={node.category}
                       name={node.category}
+                      color={node.sounds[0]?.color}
                       count={node.sounds.length}
-                      open={open.has(node.category)}
-                      onToggle={toggle}
+                      open={open.has(`${group}/${node.category}`)}
+                      onToggle={() => toggle(`${group}/${node.category}`)}
                     >
                       {list(node.sounds)}
                     </Category>
@@ -202,7 +205,7 @@ export const LibraryPanel = memo(function LibraryPanel() {
         ) : (
           <p className="flex items-center gap-2.5 text-sm text-ink-3">
             <AudioLines size={16} strokeWidth={1.75} className="shrink-0" />
-            {hasProject ? 'Click to listen, double-click to use' : 'Click a sound to listen'}
+            {hasProject ? 'Double-click to use a sound' : 'Click a sound to listen'}
           </p>
         )}
       </div>
@@ -213,8 +216,10 @@ export const LibraryPanel = memo(function LibraryPanel() {
 function Category(props: {
   name: string
   count?: number
+  /** Colour that tracks with these sounds get. */
+  color?: TrackColor
   open: boolean
-  onToggle: (name: string) => void
+  onToggle: () => void
   children: React.ReactNode
 }) {
   return (
@@ -222,14 +227,17 @@ function Category(props: {
       <button
         type="button"
         aria-expanded={props.open}
-        onClick={() => props.onToggle(props.name)}
-        className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-ink -outline-offset-2 transition-colors hover:bg-raised"
+        onClick={props.onToggle}
+        className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-ink -outline-offset-2 transition-colors hover:bg-raised"
       >
         <ChevronRight
           size={14}
           strokeWidth={1.75}
           className={cx('shrink-0 text-ink-3 transition-transform', props.open && 'rotate-90')}
         />
+        {props.color && (
+          <span className="h-3 w-1 shrink-0 rounded-[1px] bg-track" style={trackStyle(props.color)} />
+        )}
         <span className="flex-1">{props.name}</span>
         <span className="tabular text-xs text-ink-3">{props.count}</span>
       </button>
@@ -255,7 +263,7 @@ const SoundRow = memo(function SoundRow(props: SoundRowProps) {
       draggable={usable}
       onDragStart={(event) => startSoundDrag(event, sound)}
       className={cx(
-        'group flex h-8 items-center rounded-md pr-1 pl-8 transition-colors',
+        'group flex h-7 items-center rounded-md pr-1 pl-7 transition-colors',
         current ? 'bg-raised' : 'hover:bg-raised/60',
       )}
     >

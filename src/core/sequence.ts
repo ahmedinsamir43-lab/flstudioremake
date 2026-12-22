@@ -7,6 +7,8 @@ export interface ScheduledNote {
   note: Note
   /** Ticks after the start of the window. */
   offset: number
+  /** How long it is held, in ticks. */
+  length: number
   /** Which hit of a roll this is, 0 for a plain note. */
   part: number
 }
@@ -54,18 +56,39 @@ export function collectNotes(
     for (const note of notes) {
       // Notes past the end survive when a pattern is shortened, but stay silent.
       if (note.start >= length) continue
+      const share = note.duration / note.repeat
       for (let part = 0; part < note.repeat; part++) {
-        const performed = applySwing(note.start + (part * note.duration) / note.repeat, swing)
+        const performed = applySwing(note.start + part * share, swing)
+        const held = applySwing(note.start + (part + 1) * share, swing) - performed
         // A roll may run over the end, but not into a first pass it did not start in.
         for (let pass = Math.max(0, Math.ceil((from - performed) / length)); ; pass++) {
           const at = performed + pass * length
           if (at >= to) break
-          if (playsInPass(note, pass)) events.push({ track, note, offset: at - from, part })
+          if (playsInPass(note, pass)) {
+            events.push({ track, note, offset: at - from, length: held, part })
+          }
         }
       }
     }
   }
   return events.sort((a, b) => a.offset - b.offset)
+}
+
+/**
+ * Notes that began before `tick` and are still held there, for a start in the
+ * middle of a pattern. Rolls are left out, their next hit comes by itself.
+ */
+export function collectHeld(project: Project, pattern: Pattern, tick: number): ScheduledNote[] {
+  return project.tracks.flatMap((track) => {
+    const swing = laneSwing(project, pattern, track.id)
+    return (pattern.lanes[track.id] ?? []).flatMap((note) => {
+      const end = applySwing(note.start + note.duration, swing)
+      const held = note.repeat === 1 && applySwing(note.start, swing) < tick && end > tick
+      return held && playsInPass(note, 0)
+        ? [{ track, note, offset: 0, length: end - tick, part: 0 }]
+        : []
+    })
+  })
 }
 
 export function collectClicks(project: Project, from: number, to: number): ScheduledClick[] {

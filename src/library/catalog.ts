@@ -1,22 +1,28 @@
 import type { SoundRef } from '../core/commands'
+import type { TrackColor } from '../core/schema'
 import * as drums from './dsp/drums'
 import * as fx from './dsp/effects'
 import * as tonal from './dsp/tonal'
+import { factoryPatches } from './patches'
 
 export const GROUPS = {
   drums: 'Drums',
   bass: 'Bass',
   melodic: 'Melodic',
+  synth: 'Synthesizer',
   fx: 'FX',
 } as const
 export type GroupId = keyof typeof GROUPS
 
 /**
- * Where the audio of a sound comes from. Factory sounds are rendered from code.
- * Sample packs and imported files (phase 4) add `{ kind: 'url' }` and
- * `{ kind: 'stored' }` here and one branch in the sample bank.
+ * Where the audio of a sound comes from. Drums and one-shots are rendered once
+ * from code, patches are played live by the synthesizer. Sample packs and
+ * imported files (phase 4) add `{ kind: 'url' }` and `{ kind: 'stored' }` here
+ * and one branch in the sample bank.
  */
-export type SoundSource = { kind: 'synth'; render: (sampleRate: number) => Float32Array }
+export type SoundSource =
+  | { kind: 'code'; render: (sampleRate: number) => Float32Array }
+  | { kind: 'patch' }
 
 export interface Sound extends SoundRef {
   group: GroupId
@@ -36,7 +42,32 @@ export interface SoundPack {
 /** Drums are unpitched, their note always sits on C4. */
 export const DRUM_PITCH = 60
 
-const synth = (render: (sr: number) => Float32Array): SoundSource => ({ kind: 'synth', render })
+const code = (render: (sr: number) => Float32Array): SoundSource => ({ kind: 'code', render })
+
+/** Colour of a new track. Drums are warm, basses blue, melodies violet. */
+const COLORS: Record<string, TrackColor> = {
+  Kicks: 'ember',
+  Snares: 'brass',
+  Claps: 'brass',
+  'Hi-hats': 'verdigris',
+  Cymbals: 'verdigris',
+  Percussion: 'moss',
+  Rims: 'moss',
+  '808': 'cobalt',
+  'Sub bass': 'cobalt',
+  'Synth bass': 'cobalt',
+  'Electric bass': 'cobalt',
+  Basses: 'cobalt',
+  Bells: 'indigo',
+  Pads: 'indigo',
+  Plucks: 'plum',
+  Strings: 'plum',
+  Leads: 'rust',
+  'Electric piano': 'violet',
+  Keys: 'violet',
+  'Chord stabs': 'violet',
+}
+const colorOf = (category: string): TrackColor => COLORS[category] ?? 'ash'
 
 const drum =
   (category: string) =>
@@ -48,7 +79,8 @@ const drum =
     category,
     rootPitch: DRUM_PITCH,
     pitched: false,
-    source: synth(render),
+    color: colorOf(category),
+    source: code(render),
   })
 
 const pitched =
@@ -67,7 +99,8 @@ const pitched =
     category,
     rootPitch,
     pitched: true,
-    source: synth((sr) => render(sr, rootPitch)),
+    color: colorOf(category),
+    source: code((sr) => render(sr, rootPitch)),
   })
 
 const effect = (
@@ -262,6 +295,18 @@ const factorySounds: Sound[] = [
   ),
   stabs('stab.major', 'Major Seventh', 'bright chord', 57, (sr, root) =>
     tonal.chordStab(sr, root, [0, 4, 7, 11], 0.7, 2600),
+  ),
+
+  ...factoryPatches.map(
+    ({ id, patch, ...entry }): Sound => ({
+      ...entry,
+      id: `factory.synth.${id}`,
+      group: 'synth',
+      pitched: true,
+      color: colorOf(entry.category),
+      patch,
+      source: { kind: 'patch' },
+    }),
   ),
 
   effect('fx.bellows', 'Risers', 'Bellows', '2 seconds', (sr) => fx.riser(sr, 2)),

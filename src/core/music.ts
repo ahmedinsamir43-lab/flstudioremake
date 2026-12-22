@@ -66,3 +66,25 @@ export function rootNear(pitch: number, key: MusicalKey): number {
   const up = mod12(key.root - pitch)
   return up <= 6 ? pitch + up : pitch + up - 12
 }
+
+/** Moves a pitch by steps of the scale. A pitch outside of it first goes to the next one inside. */
+export function stepInKey(pitch: number, steps: number, key: MusicalKey): number {
+  const direction = Math.sign(steps)
+  let at = pitch
+  for (let left = Math.abs(steps); left > 0; left--) {
+    do at += direction
+    while (!isInKey(at, key))
+  }
+  return at
+}
+
+/** How many scale steps lie between two pitches, negative on the way down. */
+export function stepsBetween(from: number, to: number, key: MusicalKey): number {
+  const direction = Math.sign(to - from)
+  let steps = 0
+  for (let at = from; at !== to; ) {
+    at += direction
+    if (isInKey(at, key)) steps += direction
+  }
+  return steps
+}

@@ -164,6 +164,94 @@ test.describe('rendered audio', () => {
   })
 })
 
+test.describe('held notes', () => {
+  test.beforeEach(({ page }) => page.goto('/'))
+
+  interface Held {
+    sound: string
+    /** `[step, interval, force, length in steps]` */
+    notes: [number, number, number, number][]
+    /** Changes to the instrument, like `{ gate: true }`. */
+    settings?: Record<string, unknown>
+  }
+  /** Renders two bars at 120 BPM, so a step is 125 ms, and measures the level every 25 ms and the pitch. */
+  const listen = (page: Page, held: Held, pitchAt = 0.25) =>
+    page.evaluate(async ({ held, pitchAt }) => {
+      const load = (path: string) => import(/* @vite-ignore */ path)
+      const { renderPattern } = await load('/src/audio/renderOffline.ts')
+      const { buildProject } = await load('/src/content/recipe.ts')
+      const project = buildProject({
+        id: 'test',
+        name: 'test',
+        hint: '',
+        bpm: 120,
+        key: { root: 9, scale: 'minor' },
+        tracks: { a: { name: 'a', sound: held.sound } },
+        patterns: [{ name: 'p', bars: 2, parts: { a: held.notes } }],
+      })
+      Object.assign(project.tracks[0].instrument, held.settings)
+      const buffer: AudioBuffer = await renderPattern(project, project.patterns[0], { tail: 1 })
+      const [left, right] = [buffer.getChannelData(0), buffer.getChannelData(1)]
+      const rate = buffer.sampleRate
+      const window = Math.round(rate * 0.025)
+      const levels = Array.from({ length: Math.floor(left.length / window) }, (_, i) => {
+        let sum = 0
+        for (let j = i * window; j < (i + 1) * window; j++) sum += left[j]! ** 2 + right[j]! ** 2
+        return Math.sqrt(sum / window / 2)
+      })
+      const from = Math.round(pitchAt * rate)
+      const match = (lag: number) => {
+        let [sum, a, b] = [0, 0, 0]
+        for (let i = from; i < from + 4000; i++) {
+          sum += left[i]! * left[i + lag]!
+          a += left[i]! ** 2
+          b += left[i + lag]! ** 2
+        }
+        return sum / Math.sqrt(a * b)
+      }
+      let best = 40
+      for (let lag = 40; lag < 600; lag++) if (match(lag) > match(best) + 0.002) best = lag
+      return { levels, hz: rate / best, first: project.patterns[0].lanes[project.tracks[0].id][0].pitch }
+    }, { held, pitchAt })
+  const at = (levels: number[], seconds: number) => levels[Math.round(seconds / 0.025)]!
+  const hzOf = (pitch: number) => 440 * 2 ** ((pitch - 69) / 12)
+
+  test('the synthesizer holds a note exactly as long as it is drawn', async ({ page }) => {
+    const { levels, hz, first } = await listen(page, {
+      sound: 'factory.synth.bellows-organ',
+      notes: [[0, 0, 7, 4], [16, 0, 7, 8]],
+    })
+    expect(Math.abs(1200 * Math.log2(hz / hzOf(first)))).toBeLessThan(25)
+    // Four steps are half a second, eight steps a whole one.
+    expect(at(levels, 0.45)).toBeGreaterThan(0.03)
+    expect(at(levels, 0.9)).toBeLessThan(0.001)
+    expect(at(levels, 2.9)).toBeGreaterThan(0.03)
+    expect(at(levels, 3.4)).toBeLessThan(0.001)
+  })
+
+  test('chords sound together, and one voice plays only the last note', async ({ page }) => {
+    const notes: Held['notes'] = [[0, 0, 7, 8], [0, 3, 7, 8], [0, 7, 7, 8]]
+    const chord = await listen(page, { sound: 'factory.synth.bellows-organ', notes })
+    const one = await listen(page, { sound: 'factory.synth.bellows-organ', notes: notes.slice(0, 1) })
+    expect(at(chord.levels, 0.5) / at(one.levels, 0.5)).toBeGreaterThan(1.4)
+    const line = await listen(page, {
+      sound: 'factory.synth.bellows-organ',
+      notes: [[0, 0, 7, 16], [4, 12, 7, 4]],
+      settings: { mono: true },
+    }, 0.75)
+    expect(Math.abs(1200 * Math.log2(line.hz / hzOf(line.first + 12)))).toBeLessThan(25)
+  })
+
+  test('a sample rings out, or stops with the note when Hold is on', async ({ page }) => {
+    const notes: Held['notes'] = [[0, 0, 9, 2]]
+    const free = await listen(page, { sound: 'factory.808.core', notes, settings: { gate: false } })
+    const held = await listen(page, { sound: 'factory.808.core', notes, settings: { gate: true } })
+    expect(at(free.levels, 0.2)).toBeCloseTo(at(held.levels, 0.2), 3)
+    expect(at(free.levels, 0.5)).toBeGreaterThan(0.05)
+    expect(at(held.levels, 0.5)).toBeLessThan(0.001)
+  })
+})
+
 test('a beat with rolls and chance sounds the same after a reload', async ({ page }) => {
   /** Takes what the app has open, renders four passes and returns the peak of every 5 ms. */
   const listen = async () => {
@@ -296,7 +384,7 @@ test.describe('live playback', () => {
     await createProject(page, 'Trap', 'Early stop')
     await page.evaluate(() => {
       const press = (name: string) =>
-        document.querySelector<HTMLButtonElement>(`footer button[aria-label="${name}"]`)!.click()
+        document.querySelector<HTMLButtonElement>(`[aria-label="Transport"] button[aria-label="${name}"]`)!.click()
       press('Play')
       press('Stop')
     })
@@ -315,6 +403,8 @@ test.describe('live playback', () => {
     await expect(page.locator('[data-rows] [data-playhead]')).toHaveCSS('opacity', '1')
 
     await page.getByRole('button', { name: 'Pause' }).click()
+    // The display is drawn once more in the frame after the click.
+    await page.waitForTimeout(50)
     const paused = await position.textContent()
     await page.waitForTimeout(150)
     expect(await position.textContent()).toBe(paused)

@@ -14,30 +14,24 @@ import {
   removeTrack,
   setTrackSound,
 } from '../core/commands'
-import { laneGrid, laneSwing } from '../core/grid'
 import { newId } from '../core/id'
 import { ProjectFormatError } from '../core/migrations'
 import type { Project } from '../core/schema'
 import {
-  addFreeHit,
   copyLane,
   hasOffGridNotes,
-  notesAtStep,
   pasteLane,
   quantizeLane,
-  setStep,
   type LaneClip,
 } from '../core/steps'
-import { applySwing, removeSwing } from '../core/timing'
 import { DRUM_PITCH, findSound, type Sound } from '../library/catalog'
 import { edit, openProject, redo, selectPattern, selectTrack, undo, useProject } from '../state/projectStore'
-import { useSettings } from '../state/settingsStore'
 import { showToast } from '../state/toastStore'
 import { deserializeProject, downloadProject } from '../storage/projectFile'
 import type { StoredProject } from '../storage/projectRepository'
 import { announce } from '../ui/hint'
 import { navigate } from './route'
-import { autosave, engine, repository } from './services'
+import { autosave, repository } from './services'
 
 /** What the user can do. Buttons, shortcuts and menus all end up here. */
 
@@ -207,38 +201,6 @@ export function pitchForTrack(project: Project, trackId: string): number {
   const track = findTrack(project, trackId)
   const sound = track && findSound(track.instrument.soundId)
   return sound ? defaultPitch(sound, project.key) : DRUM_PITCH
-}
-
-/**
- * A hit played by hand. It sounds at once, and while recording it is written to
- * the closest line of the track's grid, or exactly as played if the user asked
- * for that in the settings.
- */
-export function strikeTrack(trackId: string, velocity: number): void {
-  const { project, patternId } = useProject.getState()
-  if (!project) return
-  selectTrack(trackId)
-  const pitch = pitchForTrack(project, trackId)
-  const strike = engine.strike(trackId, { pitch, velocity })
-  const pattern = findPattern(project, patternId)
-  if (!strike || !pattern || !engine.getState().recording) return
-
-  const swing = laneSwing(project, pattern, trackId)
-  const played = removeSwing(strike.tick, swing)
-  if (!useSettings.getState().quantizeRecording) {
-    edit('recorded hit', (p) => addFreeHit(p, pattern.id, trackId, played, { velocity, pitch }))
-    return
-  }
-  const grid = laneGrid(pattern, trackId, project.timeSignature)
-  const line = Math.round(played / grid.cellTicks)
-  const step = line % grid.cells
-  edit('recorded hit', (p) => setStep(p, pattern.id, trackId, step, { velocity, pitch }))
-
-  const note = notesAtStep(useProject.getState().project!, pattern.id, trackId, step)[0]
-  if (note) {
-    const loopStart = strike.absolute - strike.tick
-    engine.skipOnce(note.id, loopStart + applySwing(line * grid.cellTicks, swing))
-  }
 }
 
 // Steps of a whole track

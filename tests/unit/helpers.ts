@@ -2,8 +2,8 @@ import { addTrack, createPattern, createTrack, type SoundRef } from '../../src/c
 import { SCHEMA_VERSION, type Project } from '../../src/core/schema'
 import { setStep } from '../../src/core/steps'
 
-export const drum = (id = 'kick'): SoundRef => ({ id, name: id, rootPitch: 60, pitched: false })
-export const bass = (id = '808'): SoundRef => ({ id, name: id, rootPitch: 36, pitched: true })
+export const drum = (id = 'kick'): SoundRef => ({ id, name: id, rootPitch: 60, pitched: false, color: 'ember' })
+export const bass = (id = '808'): SoundRef => ({ id, name: id, rootPitch: 36, pitched: true, color: 'cobalt' })
 
 export function emptyProject(patch: Partial<Project> = {}): Project {
   return {

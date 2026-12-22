@@ -1,12 +1,14 @@
 import { gainToDb } from '../core/gain'
 import { findPattern, findTrack } from '../core/commands'
-import type { Note, Pattern, Project } from '../core/schema'
-import { collectClicks, collectNotes } from '../core/sequence'
+import type { Note, Pattern, Project, Track } from '../core/schema'
+import { collectClicks, collectHeld, collectNotes, type ScheduledNote } from '../core/sequence'
 import { patternTicks, secondsPerTick } from '../core/timing'
+import { findSound } from '../library/catalog'
 import { click } from '../library/dsp/effects'
 import { Clock } from './clock'
 import { PlaybackGraph } from './graph'
-import { SampleBank } from './sampleBank'
+import type { Voice } from './instruments/voice'
+import { SampleBank, samplesOf } from './sampleBank'
 
 export type TransportStatus = 'stopped' | 'playing' | 'paused'
 
@@ -24,9 +26,12 @@ export interface TransportState {
 export interface Hit {
   trackId: string
   noteId: string
+  pitch: number
   velocity: number
   /** Which hit of a roll this is, 0 for a plain note. */
   part: number
+  /** How long the key is held. */
+  seconds: number
 }
 
 export interface Frame {
@@ -50,6 +55,17 @@ export interface Strike {
 
 /** What a hand plays: a single hit, or a roll that takes `duration` ticks. */
 export type HandHit = Pick<Note, 'pitch' | 'velocity'> & Partial<Pick<Note, 'repeat' | 'duration'>>
+
+/** A key that is held down. */
+export interface Press {
+  /** Where it landed, or null while nothing plays. */
+  strike: Strike | null
+  /** Lets go of it. Returns how long it was held, in ticks. */
+  release: () => number
+}
+
+/** Seconds a plain hit is held, for instruments that care. */
+const TAP = 0.18
 
 export interface EngineEvents {
   onError?: (message: string, detail?: unknown) => void
@@ -100,6 +116,8 @@ export class AudioEngine {
   /** Everything before this tick has been handed to the audio thread. */
   private scheduledUntil = 0
   private pausedAt = 0
+  /** Playback starts in the middle, so notes that are held there join in. */
+  private joins = false
   /** Counts stops, so that a start still waiting for its sounds can be called off. */
   private stops = 0
   private upcomingHits: (Hit & { time: number })[] = []
@@ -199,7 +217,8 @@ export class AudioEngine {
   private apply(rig: Rig, project: Project): void {
     rig.graph.sync(project)
     rig.clock.bpm = project.bpm
-    void rig.bank.loadAll(project.tracks.map((t) => t.instrument.soundId))
+    if (this.pattern) rig.graph.follow(this.pattern)
+    void rig.bank.loadAll(samplesOf(project))
   }
 
   private get pattern(): Pattern | undefined {
@@ -219,12 +238,13 @@ export class AudioEngine {
     if (this.state.status === 'playing' || !this.project) return
     const { project, stops } = this
     if (!(await this.unlock()) || !this.rig) return
-    await this.rig.bank.loadAll(project.tracks.map((t) => t.instrument.soundId))
+    await this.rig.bank.loadAll(samplesOf(project))
     // Loading takes a moment the first time. Stop or another start may have come first.
     if (this.stops !== stops || this.getState().status === 'playing') return
     const from = this.state.status === 'paused' ? this.pausedAt : 0
     this.scheduledUntil = from
     this.lastPassFrom = from
+    this.joins = from > 0
     this.rig.clock.start(from)
     this.setState({ status: 'playing' })
     this.runFrames()
@@ -294,17 +314,31 @@ export class AudioEngine {
         return
       }
     }
-    for (const { track, note, offset, part } of collectNotes(project, pattern, from, to)) {
-      if (part === 0 && this.takeSkip(note.id, from + offset)) continue
+    const play = ({ track, note, offset, length, part }: ScheduledNote) => {
       const at = time + offset * tickSeconds
-      if (!rig.graph.play(track, note, at)) continue
+      const seconds = length * tickSeconds
+      if (!rig.graph.play(track, note, at, seconds)) return
       this.upcomingHits.push({
         time: at,
         trackId: track.id,
         noteId: note.id,
+        pitch: note.pitch,
         velocity: note.velocity,
         part,
+        seconds,
       })
+    }
+    if (this.joins) {
+      this.joins = false
+      for (const held of collectHeld(project, pattern, from % this.loopTicks)) {
+        // A drum that was hit before the start is over, a chord is not.
+        const { instrument } = held.track
+        if (instrument.type === 'synth' || instrument.gate) play(held)
+      }
+    }
+    for (const scheduled of collectNotes(project, pattern, from, to)) {
+      if (scheduled.part === 0 && this.takeSkip(scheduled.note.id, from + scheduled.offset)) continue
+      play(scheduled)
     }
     if (this.state.metronome) {
       for (const { offset, accent } of collectClicks(project, from, to)) {
@@ -338,33 +372,75 @@ export class AudioEngine {
 
   // Playing by hand
 
-  /** Plays a track right now. Returns the musical position while running. */
-  strike(trackId: string, hit: HandHit): Strike | null {
-    const { rig, project } = this
-    const track = project && findTrack(project, trackId)
-    if (!track) return null
-    const { soundId } = track.instrument
-    if (!rig?.bank.peek(soundId)) {
-      // The very first hit has to wait for the audio system and its sound.
-      void this.unlock().then(async (ok) => {
-        if (ok && (await this.rig?.bank.load(soundId))) this.strike(trackId, hit)
-      })
-      return null
-    }
-    const now = rig.ctx.currentTime
-    if (rig.ctx.state !== 'running') void rig.ctx.resume()
-    const { velocity, repeat = 1, duration = 0 } = hit
-    const spacing = (duration / repeat) * secondsPerTick(project.bpm)
-    for (let part = 0; part < repeat; part++) {
-      const time = now + part * spacing
-      if (rig.graph.play(track, hit, time)) {
-        this.upcomingHits.push({ time, trackId, noteId: '', velocity, part })
+  /** Plays a track right now, for as long as the hit says. */
+  strike(trackId: string, hit: HandHit): void {
+    const track = this.project && findTrack(this.project, trackId)
+    if (!track) return
+    this.whenReady(track, (rig) => {
+      const { pitch, velocity, repeat = 1, duration = 0 } = hit
+      const seconds = Math.max((duration / repeat) * secondsPerTick(rig.clock.bpm), TAP)
+      const spacing = (duration / repeat) * secondsPerTick(rig.clock.bpm)
+      const now = rig.ctx.currentTime
+      for (let part = 0; part < repeat; part++) {
+        const time = now + part * spacing
+        if (rig.graph.play(track, hit, time, seconds)) {
+          this.upcomingHits.push({ time, trackId, noteId: '', pitch, velocity, part, seconds })
+        }
       }
+      this.keepAwake(2 + duration * secondsPerTick(rig.clock.bpm))
+    })
+  }
+
+  /** Holds a key down until `release` is called. */
+  press(trackId: string, touch: Pick<Note, 'pitch' | 'velocity'>): Press | null {
+    const track = this.project && findTrack(this.project, trackId)
+    if (!track) return null
+    let voice: Voice | null = null
+    let released = false
+    const start = (rig: Rig) => {
+      const time = rig.ctx.currentTime
+      // Let go while the sound was still loading: a short note is better than none.
+      voice = rig.graph.play(track, touch, time, released ? TAP : null)
+      if (voice) this.upcomingHits.push({ time, trackId, noteId: '', ...touch, part: 0, seconds: TAP })
+      this.keepAwake(2)
     }
-    this.keepAwake(2)
-    if (this.state.status !== 'playing') return null
-    // The player reacts to what comes out of the speakers, not to the clock.
-    const absolute = rig.clock.tickAt(now - this.outputLatency)
+    this.whenReady(track, start)
+    const pressedAt = performance.now()
+    return {
+      strike: this.heardPosition(),
+      release: () => {
+        released = true
+        const { rig } = this
+        if (!rig) return 0
+        voice?.release(rig.ctx.currentTime)
+        this.keepAwake(2)
+        return (performance.now() - pressedAt) / 1000 / secondsPerTick(rig.clock.bpm)
+      },
+    }
+  }
+
+  /**
+   * At once if the track can sound. The very first hit has to wait for the audio
+   * system and its sound.
+   */
+  private whenReady(track: Track, run: (rig: Rig) => void): void {
+    const { rig } = this
+    if (rig?.ctx.state === 'running' && rig.graph.isReady(track)) {
+      run(rig)
+      return
+    }
+    void this.unlock().then(async (ok) => {
+      if (!ok || !this.rig) return
+      if (track.instrument.type === 'sampler') await this.rig.bank.load(track.instrument.soundId)
+      if (this.rig.graph.isReady(track)) run(this.rig)
+    })
+  }
+
+  /** Where the player hears the song right now. They react to the speakers, not to the clock. */
+  private heardPosition(): Strike | null {
+    const { rig } = this
+    if (!rig || this.state.status !== 'playing') return null
+    const absolute = rig.clock.tickAt(rig.ctx.currentTime - this.outputLatency)
     return { tick: absolute % this.loopTicks, absolute }
   }
 
@@ -386,7 +462,7 @@ export class AudioEngine {
 
   async audition(soundId: string): Promise<void> {
     if (!(await this.unlock()) || !this.rig) return
-    await this.rig.bank.load(soundId)
+    if (findSound(soundId)?.source.kind === 'code') await this.rig.bank.load(soundId)
     this.rig.graph.audition(soundId, this.rig.ctx.currentTime)
     this.keepAwake(3)
   }
@@ -395,7 +471,7 @@ export class AudioEngine {
   async auditionRow(soundIds: readonly string[], gap: number): Promise<void> {
     if (!(await this.unlock()) || !this.rig) return
     const { bank, ctx, graph } = this.rig
-    await bank.loadAll(soundIds)
+    await bank.loadAll(soundIds.filter((id) => findSound(id)?.source.kind === 'code'))
     const now = ctx.currentTime
     soundIds.forEach((soundId, i) => graph.audition(soundId, now + i * gap))
     this.keepAwake(3)

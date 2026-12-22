@@ -31,6 +31,15 @@ export function attachHintLine(element: HTMLElement | null): () => void {
   }
 }
 
+/** For elements like a canvas, where the thing under the pointer changes without an event. */
+export function describe(element: HTMLElement, text: string): void {
+  if (element.dataset.hint === text) return
+  element.dataset.hint = text
+  if (!element.matches(':hover')) return
+  current = text
+  if (restore === undefined) show(text)
+}
+
 /** Short feedback for an action, like what an undo took back. */
 export function announce(message: string): void {
   clearTimeout(restore)
