@@ -106,7 +106,7 @@ test('sounds move from the library to tracks', async ({ page }) => {
   await conga.dragTo(page.locator('[data-track="Percussion"]'))
   await expect(page.locator('[data-track="Percussion"]')).toContainText('Low Skin')
 
-  await conga.dragTo(page.getByText('Drag a sound here to add a track'))
+  await conga.dragTo(page.getByText('Drag a sound or an audio file here to add a track'))
   await expect(page.locator('[data-track="Low Skin"]')).toBeVisible()
 })
 

@@ -1,8 +1,8 @@
 # BEATFORGE
 
-Eine Musikproduktionsumgebung im Browser. Beats Schritt für Schritt bauen, Melodien und Akkorde in der Piano Roll schreiben, sofort hören, speichern, weiterarbeiten.
+Eine Musikproduktionsumgebung im Browser. Beats Schritt für Schritt bauen, Melodien und Akkorde in der Piano Roll schreiben, eigene Samples schneiden, sofort hören, speichern, weiterarbeiten.
 
-Aktueller Stand: **Phase 3** von 8. Was schon geht und was noch kommt, steht in [ROADMAP.md](ROADMAP.md).
+Aktueller Stand: **Phase 4** von 8. Was schon geht und was noch kommt, steht in [ROADMAP.md](ROADMAP.md).
 
 ## Als Web-App öffnen
 
@@ -72,6 +72,21 @@ In der Bibliothek stehen unter **Instruments** 36 nachgebaute Instrumente, dazu 
 
 Streicher, Bläser, Orgeln und Chöre klingen so lange wie die Note. Die Suche findet sie auch über den Charakter, etwa `acoustic` oder `distorted`.
 
+## Eigene Samples
+
+Audiodateien oder ganze Ordner auf das Fenster ziehen. Auf einer Spur fallen gelassen, spielt die Spur das Sample. Auf der freien Fläche wird daraus eine neue Spur, in der Bibliothek kommt es nur in die Sammlung. Das Plus neben der Suche öffnet stattdessen einen Dateidialog. WAV, MP3, OGG, FLAC und M4A gehen in jedem aktuellen Browser, soweit er das Format kennt.
+
+- **Sortiert wird von selbst:** Aus Datei- und Ordnernamen liest BEATFORGE, ob es eine Kick, ein 808 oder ein Loop ist, dazu Tonart und Tempo. Den Grundton hört es heraus. Der Stift neben einem Sample öffnet die Details zum Korrigieren, dort ist auch Platz für Tags und die Lizenz.
+- **Filtern:** Der Reglerknopf neben der Suche filtert nach Charakter, Tonart des Projekts und Tempo.
+- **Schneiden:** In der Piano Roll rechts **Edit sample**. Start und Ende ziehen, einen Loop setzen, ein- und ausblenden, umkehren, normalisieren. Schnitte rasten dort ein, wo die Welle still ist. Die Datei selbst bleibt unverändert.
+- **Weitergeben:** Eine `.beatforge`-Datei enthält die Samples, die das Projekt benutzt.
+
+Die Samples liegen im Browser dieses Geräts, nichts wird hochgeladen. Ob du Musik mit einem fremden Sample veröffentlichen darfst, steht in dessen Lizenz.
+
+## 808
+
+Unter **Bass → 808** stehen neben den drei Samples fünf spielbare: Slide, Hammer, Redline, Knock und Held Sub. Ihr Bedienfeld hat Pitch, Punch, Drop, Click, Drive, Tone, Glide und eine Hüllkurve. **Glide** gleitet zur nächsten Note, wenn sich zwei Noten berühren. Ohne **Hold** klingt jeder Schlag aus, auch wenn sein Schritt kurz ist.
+
 ## Melodien und Akkorde
 
 Oben auf **Piano roll** wechseln. Bearbeitet wird die Spur, die links in der Werkzeugleiste steht.
@@ -83,7 +98,7 @@ Oben auf **Piano roll** wechseln. Bearbeitet wird die Spur, die links in der Wer
 - **Triad** und **Seventh:** Ein Klick setzt gleich einen ganzen Akkord aus der Tonart.
 - **Strum** (Gitarre in der Leiste): Akkorde klingen Saite für Saite statt auf einen Schlag. Der erste Klick schlägt von unten an, der zweite von oben, der dritte macht wieder einen Block daraus. Ohne Auswahl gilt das für alle Akkorde im Pattern.
 - **Akkordhilfe** (Notensymbol rechts): Akkord gedrückt halten zum Anhören, doppelklicken zum Schreiben. Markiert ist, was gut auf den letzten Akkord folgt. Darunter stehen fertige Akkordfolgen.
-- **Klang** (Reglersymbol rechts): beim Synthesizer Oszillatoren, Filter, Hüllkurve, LFO und Unison, beim Sampler Stimmung und Länge. **Hold** lässt ein Sample nur so lange klingen wie die Note.
+- **Klang** (Reglersymbol rechts): beim Synthesizer Oszillatoren, Filter, Hüllkurve, LFO und Unison, beim 808 Anschlag, Verzerrung und Glide, beim Sampler Stimmung, Länge, Hüllkurve und Loop. **Hold** lässt ein Sample nur so lange klingen wie die Note.
 - **Anschlagstärke** steht unter den Noten. Quer ziehen zeichnet einen Verlauf.
 - Strg und Mausrad zoomt, Alt und Mausrad ändert die Höhe der Zeilen.
 

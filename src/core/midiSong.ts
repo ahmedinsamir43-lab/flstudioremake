@@ -39,7 +39,7 @@ export function patternToMidi(
     const swing = laneSwing(project, pattern, track.id)
     const drum = drumNoteOf(track)
     const { instrument } = track
-    const tune = instrument.type === 'sampler' ? Math.round(instrument.tune) : 0
+    const tune = 'tune' in instrument ? Math.round(instrument.tune) : 0
     const notes = (pattern.lanes[track.id] ?? [])
       .filter((note) => note.start < end)
       .flatMap((note) => performed(note, swing))

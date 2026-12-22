@@ -1,5 +1,6 @@
 import type { Project } from '../core/schema'
-import { findSound } from '../library/catalog'
+import { findSound, type Sound } from '../library/catalog'
+import { decodeAudio } from './decode'
 import { renderZone } from './renderer'
 
 /** The sounds a project needs as samples. Synthesizers need none. */
@@ -7,6 +8,9 @@ export const samplesOf = (project: Project): string[] =>
   project.tracks.flatMap(({ instrument }) =>
     instrument.type === 'sampler' ? [instrument.soundId] : [],
   )
+
+/** Fetches the file of a sound that is not made from code. */
+export type SampleReader = (soundId: string) => Promise<ArrayBuffer>
 
 export type SampleErrorHandler = (soundId: string, error: unknown) => void
 
@@ -24,6 +28,12 @@ const nearest = <T>(items: readonly T[], distance: (item: T) => number): T | und
     undefined,
   )
 
+/** The pitches a sound has recordings of. A sound that is missing gets one, so that loading it can fail. */
+function zonesOf(sound: Sound | undefined): readonly number[] {
+  if (sound?.source.kind === 'code') return sound.source.zones
+  return [sound?.source.kind === 'stored' ? sound.source.root : 0]
+}
+
 /**
  * Turns sound ids into AudioBuffers and keeps them. Buffers are independent of
  * an AudioContext, so live playback, waveforms and offline rendering share them.
@@ -34,6 +44,7 @@ export class SampleBank {
 
   constructor(
     readonly sampleRate: number,
+    private readonly read: SampleReader,
     private readonly onError: SampleErrorHandler = () => {},
   ) {}
 
@@ -49,8 +60,8 @@ export class SampleBank {
   /** Loads a sound once, with all its zones. One that failed may be tried again. */
   async load(soundId: string): Promise<void> {
     const sound = findSound(soundId)
-    const zones = sound?.source.kind === 'code' ? sound.source.zones : [0]
     const home = sound?.rootPitch ?? 0
+    const zones = zonesOf(sound)
     // From the middle of the keyboard outwards, because that is what is played first.
     const order = [...zones].sort((a, b) => Math.abs(a - home) - Math.abs(b - home))
     await Promise.all(order.map((root) => this.loadZone(soundId, root)))
@@ -58,10 +69,7 @@ export class SampleBank {
 
   /** Only the zone for one note, to listen to a sound. */
   async loadZoneFor(soundId: string, pitch: number): Promise<void> {
-    const source = findSound(soundId)?.source
-    if (source?.kind !== 'code') return this.load(soundId)
-    const root = nearest(source.zones, (zone) => Math.abs(zone - pitch))!
-    await this.loadZone(soundId, root)
+    await this.loadZone(soundId, nearest(zonesOf(findSound(soundId)), (zone) => Math.abs(zone - pitch))!)
   }
 
   /** What one note needs right now. The rest goes on loading behind it. */
@@ -91,8 +99,17 @@ export class SampleBank {
     return task
   }
 
+  /** After its details have changed. Notes that sound go on with what they have. */
+  forget(soundId: string): void {
+    this.zones.delete(soundId)
+  }
+
   private async render(soundId: string, root: number): Promise<Zone> {
     const { sampleRate } = this
+    const source = findSound(soundId)?.source
+    if (source?.kind === 'stored') {
+      return { root: source.root, buffer: await decodeAudio(await this.read(soundId), sampleRate), loop: null }
+    }
     const { data, loop } = await renderZone(soundId, root, sampleRate)
     const buffer = new AudioBuffer({ length: data.length, sampleRate })
     buffer.copyToChannel(data as Float32Array<ArrayBuffer>, 0)

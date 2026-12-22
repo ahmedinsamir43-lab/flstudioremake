@@ -1,5 +1,6 @@
 import { memo, useMemo, useRef } from 'react'
 import { addSoundAsTrack } from '../../app/actions'
+import { importSamples } from '../../app/importSamples'
 import { laneGrid } from '../../core/grid'
 import type { Note } from '../../core/schema'
 import { isAudible } from '../../core/sequence'
@@ -21,7 +22,7 @@ export function Sequencer() {
   const track = useProject(selectActiveTrack)
   const root = useRef<HTMLDivElement>(null)
   usePlayhead(root, project?.swing ?? 50, true)
-  const drop = useSoundDrop(addSoundAsTrack)
+  const drop = useSoundDrop(addSoundAsTrack, (files) => void importSamples(files, { kind: 'tracks' }))
 
   const bars = pattern?.bars
   const divisions = pattern?.divisions
@@ -81,7 +82,7 @@ export function Sequencer() {
               )}
             >
               <span className="sticky left-3">
-                {drop.over ? 'Drop to add a track' : 'Drag a sound here to add a track'}
+                {drop.over ? 'Drop to add a track' : 'Drag a sound or an audio file here to add a track'}
               </span>
             </div>
           </div>

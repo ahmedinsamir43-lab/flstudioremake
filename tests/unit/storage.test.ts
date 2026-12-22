@@ -8,9 +8,10 @@ import { setDivision } from '../../src/core/steps'
 import { startAutosave } from '../../src/state/autosave'
 import { closeProject, edit, openProject, redo, undo, useProject } from '../../src/state/projectStore'
 import { once, openDatabase } from '../../src/storage/database'
-import { deserializeProject, projectFileName, serializeProject } from '../../src/storage/projectFile'
+import { readProjectFile, projectFileName, serializeProject } from '../../src/storage/projectFile'
 import { LocalProjectRepository } from '../../src/storage/projectRepository'
-import { drumProject, emptyProject } from './helpers'
+import { LocalSampleRepository, SampleMissingError } from '../../src/storage/sampleRepository'
+import { drumProject, emptyProject, sampleInfo } from './helpers'
 
 let dbCount = 0
 const freshRepository = () => {
@@ -33,6 +34,31 @@ describe('parseProject', () => {
     ['a project without patterns', { ...emptyProject(), patterns: [] }],
   ])('rejects %s with a readable message', (_label, raw) => {
     expect(() => parseProject(raw)).toThrow(ProjectFormatError)
+  })
+
+  it('opens a project from version 3 and its samplers sound as before', () => {
+    const { project } = drumProject([0])
+    const old = JSON.parse(JSON.stringify(project))
+    old.schemaVersion = 3
+    const plain = { type: 'sampler', tune: 2, length: 0.5, mono: false, gate: true }
+    old.tracks = ['factory.kick.anvil', 'factory.guitar.steel'].map((soundId, i) => ({
+      ...old.tracks[0],
+      id: `t${i}`,
+      instrument: { ...plain, soundId },
+    }))
+    old.patterns[0].lanes = {}
+    const [kick, guitar] = parseProject(old).tracks.map((track) => track.instrument)
+    expect(kick).toMatchObject({
+      ...plain,
+      region: { start: 0, end: 1 },
+      loop: null,
+      reverse: false,
+      gainDb: 0,
+      glide: 0,
+      envelope: { sustain: 1, release: 0.12 },
+    })
+    // Held instruments always rang on for longer.
+    expect(guitar).toMatchObject({ envelope: { release: 0.3 } })
   })
 
   it('drops notes and grids of tracks that are gone', () => {
@@ -95,14 +121,26 @@ describe('parseProject', () => {
 describe('project files', () => {
   it('round-trips under a new id', () => {
     const { project } = drumProject([0, 3, 9])
-    const loaded = deserializeProject(serializeProject(project))
+    const { project: loaded, samples } = readProjectFile(serializeProject(project))
+    expect(samples).toEqual([])
     expect(loaded.id).not.toBe(project.id)
     expect({ ...loaded, id: project.id }).toEqual(project)
   })
 
+  it('carries the samples of the user along', () => {
+    const data = Uint8Array.from({ length: 70_000 }, (_, i) => (i * 7) % 256).buffer
+    const sample = { info: sampleInfo(), data }
+    const text = serializeProject(emptyProject(), [sample])
+    expect(readProjectFile(text).samples).toEqual([sample])
+    // One that is damaged is left out, the project still opens.
+    const broken = JSON.parse(text)
+    broken.samples = [{ info: { id: 'own.x' }, data: '' }, null, { info: sampleInfo(), data: '%%%' }]
+    expect(readProjectFile(JSON.stringify(broken)).samples).toEqual([])
+  })
+
   it('refuses other JSON and makes safe file names', () => {
-    expect(() => deserializeProject('{"a":1}')).toThrow(ProjectFormatError)
-    expect(() => deserializeProject('not json')).toThrow(ProjectFormatError)
+    expect(() => readProjectFile('{"a":1}')).toThrow(ProjectFormatError)
+    expect(() => readProjectFile('not json')).toThrow(ProjectFormatError)
     expect(projectFileName(emptyProject({ name: 'a/b: "c"' }))).toBe('a b c.beatforge')
   })
 })
@@ -133,6 +171,29 @@ describe('LocalProjectRepository', () => {
   })
 })
 
+describe('LocalSampleRepository', () => {
+  const bytes = (...values: number[]) => Uint8Array.from(values).buffer
+
+  it('keeps samples and their audio apart, and removes both', async () => {
+    const samples = new LocalSampleRepository(() => openDatabase(`test-${++dbCount}`))
+    const [snare, kick] = [sampleInfo(), sampleInfo({ id: 'own.b2', name: 'Attic Kick' })]
+    await samples.add([
+      { info: snare, data: bytes(1, 2, 3) },
+      { info: kick, data: bytes(4) },
+    ])
+    expect(await samples.list()).toEqual([snare, kick])
+    expect(await samples.read('own.a1')).toEqual(bytes(1, 2, 3))
+
+    await samples.update({ ...snare, name: 'Cellar Snare' })
+    expect((await samples.list())[0]!.name).toBe('Cellar Snare')
+    expect(await samples.read('own.a1')).toEqual(bytes(1, 2, 3))
+
+    await samples.remove(['own.a1'])
+    expect(await samples.list()).toEqual([kick])
+    await expect(samples.read('own.a1')).rejects.toThrow(SampleMissingError)
+  })
+})
+
 describe('database', () => {
   it('gains the kits without losing projects from the first release', async () => {
     const name = `test-${++dbCount}`
@@ -150,6 +211,7 @@ describe('database', () => {
     await kits.save(emptyProject({ id: 'k1' }), SESSION)
     expect((await projects.list()).map((e) => e.project.id)).toEqual(['p1'])
     expect((await kits.list()).map((e) => e.project.id)).toEqual(['k1'])
+    expect(await new LocalSampleRepository(open).list()).toEqual([])
   })
 })
 

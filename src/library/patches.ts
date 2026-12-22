@@ -1,4 +1,4 @@
-import type { SynthPatch, Wave } from '../core/schema'
+import type { BassPatch, SynthPatch, Wave } from '../core/schema'
 
 /**
  * Factory settings of the synthesizer. Written as differences to a plain saw,
@@ -313,4 +313,44 @@ export const factoryPatches: readonly PatchEntry[] = [
       glide: 0.04,
     }),
   },
+]
+
+export interface FactoryBass {
+  id: string
+  name: string
+  character: string
+  patch: BassPatch
+}
+
+const bass = (
+  id: string,
+  name: string,
+  character: string,
+  { envelope, ...spec }: Partial<Omit<BassPatch, 'envelope'>> & { envelope?: Partial<BassPatch['envelope']> },
+): FactoryBass => ({
+  id,
+  name,
+  character,
+  patch: {
+    tune: 0,
+    punch: 0.5,
+    drop: 0.06,
+    click: 0.2,
+    drive: 0.2,
+    tone: 4000,
+    gate: false,
+    mono: true,
+    glide: 0.08,
+    ...spec,
+    envelope: { attack: 0.002, decay: 1.6, sustain: 0, release: 0.12, ...envelope },
+  },
+})
+
+/** Presets of the 808. The knobs make everything in between. */
+export const factoryBasses: readonly FactoryBass[] = [
+  bass('slide', 'Slide', 'clean, gliding', { glide: 0.12, drive: 0.12, click: 0.1 }),
+  bass('hammer', 'Hammer', 'distorted, hard', { drive: 0.62, punch: 0.75, drop: 0.05, click: 0.45, tone: 5200, envelope: { decay: 1.3 } }),
+  bass('redline', 'Redline', 'distorted, extreme', { drive: 1, punch: 0.6, click: 0.3, tone: 3200, envelope: { decay: 1.8 } }),
+  bass('knock', 'Knock', 'short, punchy', { punch: 0.9, drop: 0.09, drive: 0.35, click: 0.5, glide: 0.04, envelope: { decay: 0.45 } }),
+  bass('held', 'Held Sub', 'clean, holds the note', { punch: 0, click: 0, drive: 0.08, tone: 900, glide: 0.06, gate: true, envelope: { attack: 0.008, decay: 0.4, sustain: 0.9, release: 0.1 } }),
 ]

@@ -28,7 +28,10 @@ Ein Projekt ist ein JSON-Dokument, definiert als Zod-Schema in `src/core/schema.
 ```
 Project   schemaVersion, name, bpm, timeSignature, key, swing, master
 ├── tracks[]    color
-│               instrument sampler { soundId, tune, length, gate, mono }
+│               instrument sampler { soundId, tune, length, gate, mono, glide, region,
+│                                    loop, reverse, gainDb, fadeIn, fadeOut, envelope }
+│                        | bass808 { soundId, tune, punch, drop, click, drive, tone,
+│                                    envelope, gate, mono, glide }
 │                        | synth   { soundId, oscillators, unison, noise, filter,
 │                                    envelope, lfo, mono, glide }
 │               channel    { gainDb, pan, mute, solo }
@@ -100,6 +103,8 @@ Uhr (Tone.Transport) ── Fenster von je einer 32tel, rund 100 ms im Voraus
 Ein Instrument ist eine Funktion, die für eine Note eine `Voice` baut (`src/audio/instruments/`): Ausgang, `release` beim Loslassen, `cut` beim Abschneiden, `update` für Regler, die während des Klangs bewegt werden. Der Graph kennt nur diese Schnittstelle. Ein neues Instrument braucht eine solche Funktion, einen Eintrag im Schema und ein Bedienfeld in `src/features/instrument/`.
 
 - **Sampler:** spielt Sounds am Stück. Mit `gate` endet der Klang mit der Note. Ein Sound kann mehrere **Zonen** haben, das sind Aufnahmen in verschiedenen Tonhöhen. `SampleBank.peek` nimmt die nächstgelegene, keine Note wird also weit gestreckt. Gestrichenes und Geblasenes bringt eine nahtlose Schleife mit und hält beliebig lange. Leise Noten sind dumpfer, wie bei einem echten Instrument.
+- **Schneiden verändert keine Aufnahme.** Start, Ende und Loop stehen als Anteile der Länge im Projekt, Fades in Sekunden. Rückgängig machen kostet damit nichts, und zwei Spuren können dasselbe Sample verschieden schneiden. Rückwärts spielt eine gedrehte Kopie des Puffers, denn Web Audio kennt keine negative Geschwindigkeit.
+- **808:** eine Sinusschwingung, die von oben auf ihren Ton fällt, dann Hüllkurve, Verzerrung, Tiefpass. Die Hüllkurve sitzt vor der Verzerrung, deshalb wird ein Ton beim Ausklingen sauberer. Die Kurve eines `WaveShaperNode` lässt sich nur einmal setzen. Für den Regler Drive bleibt sie gleich, und es ändert sich der Pegel davor und dahinter.
 - **Synthesizer:** zwei Oszillatoren mit bis zu sieben verstimmten Kopien, Rauschen, zwei Filterstufen, Hüllkurve, LFO, Glide. Alles sind native Knoten, deren Verlauf beim Start der Note feststeht. Eine Note ist damit so genau wie ein Sample und klingt im Export gleich.
 - **Wellenformen beginnen versetzt.** Die eingebauten Oszillatoren starten alle bei null, sieben Kopien ergeben dann einen dumpfen Schlag am Notenanfang. Eigene `PeriodicWave`-Tabellen vermeiden das. Sie entstehen, sobald eine Spur geladen ist, denn jede kostet etwa eine Millisekunde.
 - **Klänge des Synthesizers** sind Einstellungen, keine Aufnahmen (`src/library/patches.ts`). Die Spur bekommt eine Kopie davon und ändert nur diese.
@@ -135,13 +140,22 @@ Jede Änderung läuft durch `edit(name, befehl, mergeKey?)`. Der `mergeKey` fass
 
 ## Sound Library
 
-Alle 107 Sounds entstehen aus eigenem Code: 51 berechnete Samples und 39 Instrumente (`src/library/dsp/`) sowie 17 Synthesizer-Klänge. Es gibt keine fremden Samples und damit keine Lizenzfragen, und der Download bleibt klein. Berechnet wird ein Sound beim ersten Gebrauch, danach liegt er als `AudioBuffer` im Speicher.
+Alle 112 mitgelieferten Sounds entstehen aus eigenem Code: 51 berechnete Samples und 39 Instrumente (`src/library/dsp/`), 17 Klänge des Synthesizers und 5 des 808. Es gibt keine fremden Samples und damit keine Lizenzfragen, und der Download bleibt klein. Berechnet wird ein Sound beim ersten Gebrauch, danach liegt er als `AudioBuffer` im Speicher.
 
 **Instrumente sind nachgebaut, nicht aufgenommen.** `struck.ts` rechnet Gezupftes und Angeschlagenes aus Eigenschwingungen: Saite mit Steifigkeit, Zupfstelle, Korpus, Verstärker. `held.ts` rechnet Streicher, Bläser, Orgeln und Stimmen aus Wellenform, Anblasgeräusch, Vibrato und Formanten. `src/library/instruments.ts` legt Tonumfang, Zonen und Spielweise fest. Das klingt nach dem Instrument, ersetzt aber keine Studioaufnahme.
 
 **Gerechnet wird in zwei Workern** (`src/audio/renderer.ts`), denn ein Klavier hat 17 Zonen. Die Zone der gespielten Note kommt zuerst, der Rest folgt im Hintergrund. Startet kein Worker, rechnet der Hauptthread.
 
-`SoundPack` trägt ein Lizenzfeld, und `SoundSource` ist als Union angelegt. Eigene Samples und nachgeladene Packs kommen in Phase 4 als weitere Varianten dazu (`stored`, `url`), Katalog und Engine bleiben gleich.
+`SoundPack` trägt ein Lizenzfeld, und `SoundSource` ist als Union angelegt: `code`, `preset` und `stored`. Packs aus dem Netz wären eine vierte Variante und ein Zweig in der `SampleBank`, Katalog und Engine blieben gleich.
+
+### Eigene Samples
+
+- **Ein Import** (`src/app/importSamples.ts`) liest die Datei, misst Länge, Wellenform und Tonhöhe und legt sie unverändert ab, also auch komprimiert, wenn sie es war. Die Kennung ist der SHA-256 des Inhalts. Dieselbe Datei gibt es damit nie doppelt, und ein Projekt findet sie auf einem anderen Gerät wieder.
+- **Angaben und Audio liegen getrennt** (`samples` und `sampleData` in IndexedDB). Beim Start wird nur die Liste gelesen, das Audio erst beim Spielen.
+- **`describe.ts`** liest Art, Tonart und Tempo aus Datei- und Ordnernamen, `pitch.ts` findet den Grundton über Autokorrelation. Klingt etwas nicht eindeutig nach einem Ton, sagt sie nichts, statt zu raten.
+- **Der Katalog ist veränderlich.** `getLibrary()` liefert den aktuellen Stand, `useLibrary()` abonniert ihn. Eigene Sounds stehen neben den mitgelieferten, alles andere behandelt sie gleich.
+- **Projektdateien** tragen die benutzten Samples als Base64 mit. Das kostet ein Drittel mehr Platz, dafür bleibt es eine einzige lesbare Datei.
+- **Löschen** geht erst, wenn kein Projekt und kein Kit das Sample mehr benutzt.
 
 ## Oberfläche
 
@@ -213,9 +227,10 @@ Bewusst weggelassen: Router, UI-Bibliothek, Drag-and-drop-Bibliothek. Die drei B
 
 ## Tests
 
-- `tests/unit`: Noten bearbeiten, Akkorde in allen Tonarten, MIDI lesen und schreiben, Tempo und Swing, Raster, Rolls, Zufall, Quantisieren, Kits, Notensammlung über Loopgrenzen, Befehle, Verlauf, Speichern, Dateiformat, Limiter, alle Sounds und Vorlagen.
-- `tests/e2e/audio.spec.ts`: rendert echtes Audio und misst die Samples (Raster, Swing, Rolls, Triolen, Tonhöhe, Notenlänge, Pan, Mute, Solo, Choke, Pegel) und beobachtet die laufende Engine.
+- `tests/unit`: Samples beschreiben, stimmen, schneiden und speichern, WAV schreiben, Noten bearbeiten, Akkorde in allen Tonarten, MIDI lesen und schreiben, Tempo und Swing, Raster, Rolls, Zufall, Quantisieren, Kits, Notensammlung über Loopgrenzen, Befehle, Verlauf, Speichern, Dateiformat, Limiter, alle Sounds und Vorlagen.
+- `tests/e2e/audio.spec.ts`: rendert echtes Audio und misst die Samples (Raster, Swing, Rolls, Triolen, Tonhöhe, Notenlänge, Glide, Schnitt, Loop, Umkehrung, Pan, Mute, Solo, Choke, Pegel) und beobachtet die laufende Engine.
 - `tests/e2e/app.spec.ts`: bedient die App wie ein Mensch, einschließlich Neuladen und Projektdatei.
+- `tests/e2e/samples.spec.ts`: importiert Dateien, lässt sie auf Spuren fallen, schneidet sie und nimmt sie in einer Projektdatei in einen anderen Browser mit.
 - `tests/e2e/pianoroll.spec.ts`: zeichnet, zieht, tippt und nimmt auf, exportiert eine MIDI-Datei und liest sie wieder ein. Das MIDI-Keyboard ist dort nachgestellt.
 
 ## Bekannte Grenzen
@@ -225,7 +240,9 @@ Bewusst weggelassen: Router, UI-Bibliothek, Drag-and-drop-Bibliothek. Die drei B
 - Aus MIDI-Dateien kommen Noten, Namen, Instrumente, Tempo und Taktart. Tempowechsel, Pitch-Bend und Controller gehen verloren.
 - Wechselt ein Regler die Wellenform oder die Zahl der Kopien, hört man das ab der nächsten Note.
 - Tempo und Swing gelten für das ganze Projekt, Tempowechsel gibt es nicht.
-- Kits enthalten nur Verweise auf Sounds der Bibliothek. Eigene Samples in Kits folgen mit dem Import in Phase 4.
+- Ein Loop folgt dem Projekttempo nicht von selbst, Time-Stretching fehlt noch. Der Tempofilter findet Loops, die schon passen.
+- Eigene Samples gehören zu diesem Browser. Löscht jemand dessen Websitedaten, sind sie weg. Projektdateien sind das Backup.
+- AIFF liest nur Safari, FLAC und OGG nicht jeder ältere Browser. Was sich nicht lesen lässt, nennt eine Meldung.
 - Kits liegen nur in diesem Browser, eine Datei zum Weitergeben gibt es noch nicht. Als Ausweg lässt sich ein Projekt mit leerem Pattern als Datei speichern.
 - Blockiert die Seite länger als etwa 100 ms, können Noten zu spät kommen.
 - Ausgelegt ist die Oberfläche für Fenster ab 960 px Breite. Darunter wird die Bibliothek zur Schublade. Auf Handys ist alles erreichbar, aber eng.

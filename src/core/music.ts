@@ -45,6 +45,10 @@ export function noteName(pitch: number, key: MusicalKey): string {
 export const keyLabel = (key: MusicalKey) =>
   `${noteName(key.root, key)} ${SCALES[key.scale].label}`
 
+/** Whether two keys are made of the same notes, like A minor and C major. */
+export const sharesNotes = (a: MusicalKey, b: MusicalKey) =>
+  mod12(a.root + PARENT_MAJOR[a.scale]) === mod12(b.root + PARENT_MAJOR[b.scale])
+
 /** MIDI 60 is C4. */
 export const pitchLabel = (pitch: number, key: MusicalKey) =>
   `${noteName(pitch, key)}${Math.floor(pitch / 12) - 1}`

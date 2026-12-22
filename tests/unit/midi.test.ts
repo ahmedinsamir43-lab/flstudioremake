@@ -11,7 +11,7 @@ import { importLanes, patternToMidi } from '../../src/core/midiSong'
 import { createNote, putNotes } from '../../src/core/notes'
 import { parseProject } from '../../src/core/migrations'
 import { updateStep } from '../../src/core/steps'
-import { allSounds, findSound } from '../../src/library/catalog'
+import { factorySounds, findSound } from '../../src/library/catalog'
 import { drumKeyOf, drumSound, programOf, soundForPart, trackForDrum } from '../../src/library/generalMidi'
 import { bass, drumProject, emptyProject } from './helpers'
 
@@ -156,7 +156,7 @@ describe('General MIDI drums', () => {
   })
 
   it('land on the drum they came from after a round trip', () => {
-    for (const sound of allSounds.filter((s) => s.group === 'drums' && s.category !== 'Percussion')) {
+    for (const sound of factorySounds.filter((s) => s.group === 'drums' && s.category !== 'Percussion')) {
       const key = drumKeyOf(createTrack(sound))!
       expect(drumSound(key).category, sound.name).toBe(sound.category)
     }
@@ -194,7 +194,7 @@ describe('General MIDI drums', () => {
     }
     expect(soundForPart([], 26).category).toBe('Guitars')
     expect(soundForPart([], 31).name).toBe('Clean Electric')
-    for (const sound of allSounds.filter((s) => s.pitched)) {
+    for (const sound of factorySounds.filter((s) => s.pitched)) {
       expect(programOf(createTrack(sound)), sound.id).toBeLessThan(115)
     }
   })

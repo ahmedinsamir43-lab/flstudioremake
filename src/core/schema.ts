@@ -6,7 +6,7 @@ import { z } from 'zod'
  * Nothing in here may depend on the UI, on React or on Web Audio.
  */
 
-export const SCHEMA_VERSION = 3
+export const SCHEMA_VERSION = 4
 
 /** Ticks per quarter note. All musical positions are integers on this grid. */
 export const PPQ = 480
@@ -92,23 +92,68 @@ export const patternSchema = z.object({
   divisions: z.record(id, z.enum(DIVISIONS)),
 })
 
-/** Plays one library sound per note. */
+const share = z.number().min(0).max(1)
+/** Envelope times in seconds. */
+const time = z.number().min(0.001).max(8)
+/** Seconds that may also be none at all. */
+const pause = z.number().min(0).max(8)
+
+const envelopeSchema = z.object({ attack: time, decay: time, sustain: share, release: time })
+/** Semitones on top of the note pitch, cents behind the point. */
+const tune = z.number().min(-24).max(24)
+/** Seconds from one pitch to the next. Only in mono. */
+const glide = z.number().min(0).max(1)
+
+/** A stretch of a recording. Shares of its whole length, so it does not matter how it is stored. */
+const spanSchema = z
+  .object({ start: share, end: share })
+  .refine(({ start, end }) => start < end, 'The end has to come after the start')
+
+/** Plays one recording per note. The recording itself is never changed. */
 export const samplerSchema = z.object({
   type: z.literal('sampler'),
   soundId: id,
-  /** Semitones on top of the note pitch. */
-  tune: z.number().min(-24).max(24),
-  /** Share of the sound that is played before it fades out, 0.02 to 1. */
+  tune,
+  /** Share of the region that is played before it fades out, 0.02 to 1. */
   length: z.number().min(0.02).max(1),
   /** A new note cuts the ringing one, as an 808 should. */
   mono: z.boolean(),
   /** Notes end the sound. Without it every hit rings to the end of the sound. */
   gate: z.boolean(),
+  /** What is left of the recording after cutting both ends. */
+  region: spanSchema,
+  /** Repeats while a note is held. Null uses the loop a sound brings along, if it has one. */
+  loop: spanSchema.nullable(),
+  reverse: z.boolean(),
+  /** Decibels on top of the recording. */
+  gainDb: z.number().min(-36).max(36),
+  fadeIn: pause,
+  fadeOut: pause,
+  envelope: envelopeSchema,
+  glide,
 })
 
-const share = z.number().min(0).max(1)
-/** Envelope times in seconds. */
-const time = z.number().min(0.001).max(8)
+/** A drum machine bass: one sine that falls into its pitch, driven as hard as you like. */
+export const bassSchema = z.object({
+  type: z.literal('bass808'),
+  /** The library preset it started from. The values below are free of it. */
+  soundId: id,
+  tune,
+  /** How far above its pitch a note starts. */
+  punch: share,
+  /** Seconds it takes to fall from there. */
+  drop: z.number().min(0.005).max(0.5),
+  /** The short tick at the very start. */
+  click: share,
+  drive: share,
+  /** Hertz above which the driven sound is cut. */
+  tone: z.number().min(80).max(18000),
+  envelope: envelopeSchema,
+  /** Whether a note ends when it ends. If not, it dies away as slowly as its decay says. */
+  gate: z.boolean(),
+  mono: z.boolean(),
+  glide,
+})
 
 const oscillatorSchema = z.object({
   wave: z.enum(WAVES),
@@ -137,19 +182,22 @@ export const synthSchema = z.object({
     /** How long it takes to come back. */
     decay: time,
   }),
-  envelope: z.object({ attack: time, decay: time, sustain: share, release: time }),
+  envelope: envelopeSchema,
   lfo: z.object({
     target: z.enum(LFO_TARGETS),
     rate: z.number().min(0.05).max(20),
     depth: share,
   }),
   mono: z.boolean(),
-  /** Seconds from one pitch to the next. Only in mono. */
-  glide: z.number().min(0).max(1),
+  glide,
 })
 
 /** What turns notes into sound. More instrument types join this union. */
-export const instrumentSchema = z.discriminatedUnion('type', [samplerSchema, synthSchema])
+export const instrumentSchema = z.discriminatedUnion('type', [
+  samplerSchema,
+  synthSchema,
+  bassSchema,
+])
 
 export const trackSchema = z.object({
   id,
@@ -193,8 +241,15 @@ export type Pattern = z.infer<typeof patternSchema>
 export type Instrument = z.infer<typeof instrumentSchema>
 export type SamplerInstrument = z.infer<typeof samplerSchema>
 export type SynthInstrument = z.infer<typeof synthSchema>
+export type BassInstrument = z.infer<typeof bassSchema>
+export type Envelope = z.infer<typeof envelopeSchema>
+/** A stretch of a recording, in shares of its length. */
+export type Span = z.infer<typeof spanSchema>
 /** The settings of a synthesizer, without where they came from. */
 export type SynthPatch = Omit<SynthInstrument, 'type' | 'soundId'>
+export type BassPatch = Omit<BassInstrument, 'type' | 'soundId'>
+/** What a sound that is not a recording sets its instrument to. */
+export type Preset = Omit<SynthInstrument, 'soundId'> | Omit<BassInstrument, 'soundId'>
 export type Wave = (typeof WAVES)[number]
 export type TrackColor = (typeof TRACK_COLORS)[number]
 export type Track = z.infer<typeof trackSchema>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Dashboard } from '../features/dashboard/Dashboard'
+import { SampleDetails } from '../features/library/SampleDetails'
 import { Workspace } from '../features/workspace/Workspace'
 import { closeProject, useProject } from '../state/projectStore'
 import { useSettings } from '../state/settingsStore'
@@ -49,6 +50,7 @@ export function App() {
     <>
       {routeId === null && ready === 'home' && <Dashboard />}
       {routeId !== null && openId === routeId && <Workspace />}
+      <SampleDetails />
       <Toaster />
     </>
   )

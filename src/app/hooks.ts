@@ -1,6 +1,10 @@
 import { useSyncExternalStore } from 'react'
 import type { TransportState } from '../audio/engine'
+import { getLibrary, subscribeLibrary, type Library } from '../library/catalog'
 import { engine } from './services'
+
+/** All sounds, with the samples of the user as they are right now. */
+export const useLibrary = (): Library => useSyncExternalStore(subscribeLibrary, getLibrary)
 
 /** Reads the engine's transport state. Re-renders only when the picked part changes. */
 export function useTransport<T extends string | boolean>(pick: (state: TransportState) => T): T {

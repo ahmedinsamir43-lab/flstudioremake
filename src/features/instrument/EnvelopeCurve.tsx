@@ -1,4 +1,4 @@
-import type { SynthInstrument } from '../../core/schema'
+import type { Envelope } from '../../core/schema'
 
 const WIDTH = 240
 const HEIGHT = 44
@@ -7,7 +7,7 @@ const HEIGHT = 44
 const span = (seconds: number) => Math.sqrt(seconds / 8) * 74
 
 /** Loudness of a note from the moment it is struck until it is gone. */
-export function EnvelopeCurve({ envelope }: { envelope: SynthInstrument['envelope'] }) {
+export function EnvelopeCurve({ envelope }: { envelope: Envelope }) {
   const { attack, decay, sustain, release } = envelope
   const top = 3
   const floor = HEIGHT - 1

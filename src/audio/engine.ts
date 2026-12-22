@@ -8,7 +8,7 @@ import { click } from '../library/dsp/effects'
 import { Clock } from './clock'
 import { PlaybackGraph } from './graph'
 import type { Voice } from './instruments/voice'
-import { SampleBank, samplesOf } from './sampleBank'
+import { SampleBank, samplesOf, type SampleReader } from './sampleBank'
 
 export type TransportStatus = 'stopped' | 'playing' | 'paused'
 
@@ -131,7 +131,13 @@ export class AudioEngine {
   private metronomeGain = 0.5
   private readonly scratch = new Float32Array(2048)
 
-  constructor(private readonly events: EngineEvents = {}) {}
+  /** Sounds that were reported as missing. Once per project is enough. */
+  private readonly missing = new Set<string>()
+
+  constructor(
+    private readonly read: SampleReader,
+    private readonly events: EngineEvents = {},
+  ) {}
 
   // Transport state, shaped for useSyncExternalStore
 
@@ -167,8 +173,14 @@ export class AudioEngine {
 
   private async createRig(): Promise<Rig> {
     const ctx = new AudioContext({ latencyHint: 'interactive' })
-    const bank = new SampleBank(ctx.sampleRate, (soundId, error) => {
-      this.events.onError?.(`The sound "${soundId}" could not be loaded`, error)
+    const bank = new SampleBank(ctx.sampleRate, this.read, (soundId, error) => {
+      if (this.missing.has(soundId)) return
+      this.missing.add(soundId)
+      const name = findSound(soundId)?.name
+      this.events.onError?.(
+        name ? `${name} could not be loaded` : 'A sound of this project is not in this browser',
+        error,
+      )
     })
     const graph = await PlaybackGraph.create(ctx, bank)
     const splitter = new ChannelSplitterNode(ctx, { numberOfOutputs: 2 })
@@ -208,7 +220,10 @@ export class AudioEngine {
   /** Hands over a new snapshot. Cheap enough to call on every edit. */
   load(project: Project | null, patternId: string | null): void {
     const isOtherProject = project?.id !== this.project?.id
-    if (isOtherProject) this.stop()
+    if (isOtherProject) {
+      this.stop()
+      this.missing.clear()
+    }
     this.project = project
     this.patternId = patternId
     if (project && this.rig) this.apply(this.rig, project)
@@ -462,22 +477,38 @@ export class AudioEngine {
 
   async audition(soundId: string): Promise<void> {
     if (!(await this.unlock()) || !this.rig) return
-    const sound = findSound(soundId)
-    if (sound?.source.kind === 'code') await this.rig.bank.loadZoneFor(soundId, sound.rootPitch)
+    await this.prepare(this.rig.bank, soundId)
     this.rig.graph.audition(soundId, this.rig.ctx.currentTime)
     this.keepAwake(3)
+  }
+
+  private async prepare(bank: SampleBank, soundId: string): Promise<void> {
+    const sound = findSound(soundId)
+    if (sound && sound.source.kind !== 'preset') await bank.loadZoneFor(soundId, sound.rootPitch)
+  }
+
+  /** The details of a sample have changed, so its audio has to be placed anew. */
+  refreshSound(soundId: string): void {
+    this.rig?.bank.forget(soundId)
+    if (this.project && this.rig) void this.rig.bank.loadAll(samplesOf(this.project))
+  }
+
+  /** Audio of a sound for looking at it. Works without a running context. */
+  async bufferOf(soundId: string): Promise<AudioBuffer> {
+    const bank = this.rig?.bank ?? new SampleBank(44100, this.read)
+    const sound = findSound(soundId)
+    const pitch = sound?.rootPitch ?? 60
+    await bank.loadZoneFor(soundId, pitch)
+    const zone = bank.peek(soundId, pitch)
+    if (!zone) throw new Error(`${soundId} has no audio`)
+    return zone.buffer
   }
 
   /** Plays sounds one after the other, `gap` seconds apart. */
   async auditionRow(soundIds: readonly string[], gap: number): Promise<void> {
     if (!(await this.unlock()) || !this.rig) return
     const { bank, ctx, graph } = this.rig
-    await Promise.all(
-      soundIds.map(async (id) => {
-        const sound = findSound(id)
-        if (sound?.source.kind === 'code') await bank.loadZoneFor(id, sound.rootPitch)
-      }),
-    )
+    await Promise.all(soundIds.map((id) => this.prepare(bank, id)))
     const now = ctx.currentTime
     soundIds.forEach((soundId, i) => graph.audition(soundId, now + i * gap))
     this.keepAwake(3)

@@ -1,30 +1,44 @@
-import { AudioLines, ChevronRight, Search, Star, X } from 'lucide-react'
+import { ChevronRight, Plus, Search, SlidersHorizontal, X } from 'lucide-react'
 import { memo, useDeferredValue, useMemo, useState } from 'react'
 import { addSoundAsTrack, assignSound } from '../../app/actions'
+import { useLibrary } from '../../app/hooks'
+import { importSamples, pickSamples } from '../../app/importSamples'
 import { loadKit } from '../../app/kits'
+import { useSamples } from '../../app/samples'
 import { engine } from '../../app/services'
 import type { Kit } from '../../core/kits'
 import type { TrackColor } from '../../core/schema'
-import { categories, findSound, GROUPS, searchSounds, type GroupId, type Sound } from '../../library/catalog'
-import { peaksOf } from '../../library/peaks'
+import {
+  findSound,
+  GROUPS,
+  searchSounds,
+  type GroupId,
+  type Sound,
+  type SoundFilter,
+} from '../../library/catalog'
 import { selectActiveTrack, useProject } from '../../state/projectStore'
-import { toggleFavourite, useSettings } from '../../state/settingsStore'
-import { Button, IconButton } from '../../ui/Button'
+import { useSettings } from '../../state/settingsStore'
+import { IconButton } from '../../ui/Button'
 import { cx } from '../../ui/cx'
 import { trackStyle } from '../../ui/force'
-import { Waveform } from '../../ui/Waveform'
-import { startSoundDrag } from './dragSound'
+import { useFileDrop } from './dragSound'
 import { KitList } from './KitList'
+import { LibraryFilter } from './LibraryFilter'
+import { SoundPreview } from './SoundPreview'
+import { SoundRow } from './SoundRow'
 
 const FAVOURITES = 'Favourites'
 const KITS = 'Kits'
+const NO_FILTER: SoundFilter = { tags: [] }
 
 /**
  * The sound browser. Inside a project sounds can be put on tracks, on the start
  * screen it is for listening only.
  */
 export const LibraryPanel = memo(function LibraryPanel() {
+  const library = useLibrary()
   const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<SoundFilter | null>(null)
   const deferredQuery = useDeferredValue(query.trim())
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set(['drums/Kicks']))
   const [currentId, setCurrentId] = useState<string | null>(null)
@@ -33,9 +47,14 @@ export const LibraryPanel = memo(function LibraryPanel() {
   const track = useProject(selectActiveTrack)
   const hasProject = useProject((s) => s.project !== null)
 
+  const drop = useFileDrop((files) => void importSamples(files))
+
+  const isFiltered = Boolean(filter && (filter.tags.length || filter.key || filter.bpm))
   const results = useMemo(
-    () => (deferredQuery ? searchSounds(deferredQuery) : null),
-    [deferredQuery],
+    () => (deferredQuery || isFiltered ? searchSounds(deferredQuery, filter ?? NO_FILTER) : null),
+    // The library is not an argument, but what is found changes with it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [deferredQuery, filter, isFiltered, library],
   )
   const favouriteSounds = favourites.flatMap((id) => findSound(id) ?? [])
   const current = currentId ? findSound(currentId) : undefined
@@ -79,33 +98,57 @@ export const LibraryPanel = memo(function LibraryPanel() {
   )
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="relative shrink-0 p-2">
-        <Search
-          size={16}
-          strokeWidth={1.75}
-          className="pointer-events-none absolute top-1/2 left-4.5 -translate-y-1/2 text-ink-3"
-        />
-        <input
-          type="text"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => event.key === 'Escape' && setQuery('')}
-          placeholder="Search sounds"
-          aria-label="Search sounds"
-          data-hint="Search by name, type or character, like: soft kick"
-          className="h-8 w-full rounded-md border border-line bg-well pr-8 pl-8 text-sm transition-colors placeholder:text-ink-3 hover:border-line-strong"
-        />
-        {query && (
-          <IconButton
-            label="Clear search"
-            onClick={() => setQuery('')}
-            className="absolute! top-1/2 right-3 size-6! -translate-y-1/2"
-          >
-            <X size={14} strokeWidth={1.75} />
-          </IconButton>
-        )}
+    <div className="relative flex h-full min-h-0 flex-col" {...drop.handlers}>
+      {drop.over && (
+        <p className="pointer-events-none absolute inset-0 z-10 grid place-items-center bg-accent px-6 text-center text-sm text-on-accent">
+          Drop audio files or folders to add them to your samples
+        </p>
+      )}
+      <div className="flex shrink-0 items-center gap-1 p-2">
+        <div className="relative min-w-0 flex-1">
+          <Search
+            size={16}
+            strokeWidth={1.75}
+            className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3"
+          />
+          <input
+            type="text"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => event.key === 'Escape' && setQuery('')}
+            placeholder="Search sounds"
+            aria-label="Search sounds"
+            data-hint="Search by name, type or character, like: soft kick"
+            className="h-8 w-full rounded-md border border-line bg-well pr-8 pl-8 text-sm transition-colors placeholder:text-ink-3 hover:border-line-strong"
+          />
+          {query && (
+            <IconButton
+              label="Clear search"
+              onClick={() => setQuery('')}
+              className="absolute! top-1/2 right-1 size-6! -translate-y-1/2"
+            >
+              <X size={14} strokeWidth={1.75} />
+            </IconButton>
+          )}
+        </div>
+        <IconButton
+          label="Filter sounds"
+          hint="Filter by character, key and tempo"
+          pressed={filter !== null}
+          onClick={() => setFilter(filter ? null : NO_FILTER)}
+        >
+          <SlidersHorizontal size={16} strokeWidth={1.75} />
+        </IconButton>
+        <IconButton
+          label="Add samples"
+          hint="Add audio files of your own. You can also drop files or whole folders here"
+          onClick={() => pickSamples()}
+        >
+          <Plus size={18} strokeWidth={1.75} />
+        </IconButton>
       </div>
+      {filter && <LibraryFilter filter={filter} onChange={setFilter} />}
+      <ImportProgress />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         {results ? (
@@ -113,7 +156,9 @@ export const LibraryPanel = memo(function LibraryPanel() {
             list(results)
           ) : (
             <p className="px-2 py-6 text-sm text-ink-2">
-              No sound matches “{deferredQuery}”. Try a type like snare or a character like soft
+              {deferredQuery
+                ? `No sound matches “${deferredQuery}”. Try a type like snare or a character like soft`
+                : 'No sound fits these filters'}
             </p>
           )
         ) : (
@@ -136,7 +181,16 @@ export const LibraryPanel = memo(function LibraryPanel() {
             {(Object.keys(GROUPS) as GroupId[]).map((group) => (
               <section key={group} aria-label={GROUPS[group]}>
                 <h3 className="px-2 pt-3 pb-1 text-xs text-ink-3">{GROUPS[group]}</h3>
-                {categories
+                {group === 'own' && !library.categories.some((node) => node.group === 'own') && (
+                  <button
+                    type="button"
+                    onClick={() => pickSamples()}
+                    className="block w-full rounded-md px-2 py-1 text-left text-sm text-ink-2 transition-colors hover:bg-raised hover:text-ink"
+                  >
+                    Drop audio files or folders here, or click to choose them
+                  </button>
+                )}
+                {library.categories
                   .filter((node) => node.group === group)
                   .map((node) => (
                     <Category
@@ -157,61 +211,35 @@ export const LibraryPanel = memo(function LibraryPanel() {
       </div>
 
       <div className="shrink-0 border-t border-line p-3">
-        {kit && hasProject ? (
-          <>
-            <div className="truncate text-sm font-medium">{kit.name} kit</div>
-            <p className="mt-0.5 truncate text-xs text-ink-3">
-              {kit.tracks.map((t) => findSound(t.instrument.soundId)?.name ?? 'Missing').join(', ')}
-            </p>
-            <Button
-              className="mt-2 w-full"
-              onClick={() => loadKit(kit)}
-              data-hint="Swap the sounds of all tracks, the steps stay"
-            >
-              Use on this beat
-            </Button>
-          </>
-        ) : current ? (
-          <>
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="truncate text-sm font-medium">{current.name}</span>
-              <span className="truncate text-xs text-ink-3">{current.character}</span>
-            </div>
-            <button
-              type="button"
-              aria-label={`Play ${current.name}`}
-              data-hint="Click to listen again"
-              onClick={() => listen(current)}
-              className="mt-2 block h-12 w-full rounded-sm bg-well px-2 py-1 text-ink-2"
-            >
-              <Waveform peaks={peaksOf(current)} className="size-full" />
-            </button>
-            {hasProject && (
-              <div className="mt-2 flex gap-2">
-                <Button
-                  className="min-w-0 flex-1"
-                  disabled={!track || track.instrument.soundId === current.id}
-                  onClick={() => use(current)}
-                  data-hint="Swap the sound of the selected track, the steps stay"
-                >
-                  <span className="truncate">Use on {track?.name ?? 'track'}</span>
-                </Button>
-                <Button onClick={() => addSoundAsTrack(current)} data-hint="Add this sound as a new track">
-                  Add track
-                </Button>
-              </div>
-            )}
-          </>
-        ) : (
-          <p className="flex items-center gap-2.5 text-sm text-ink-3">
-            <AudioLines size={16} strokeWidth={1.75} className="shrink-0" />
-            {hasProject ? 'Double-click to use a sound' : 'Click a sound to listen'}
-          </p>
-        )}
+        <SoundPreview
+          sound={current}
+          kit={kit}
+          track={track}
+          hasProject={hasProject}
+          onListen={listen}
+          onUse={use}
+        />
       </div>
     </div>
   )
 })
+
+function ImportProgress() {
+  const progress = useSamples((s) => s.progress)
+  if (!progress) return null
+  const { done, total } = progress
+  return (
+    <div role="status" className="px-2 pb-2 text-xs text-ink-2">
+      Reading {total === 1 ? 'a sample' : `${done} of ${total} samples`}
+      <span className="mt-1 block h-1 overflow-hidden rounded-xs bg-well">
+        <span
+          className="block h-full origin-left bg-accent transition-transform"
+          style={{ transform: `scaleX(${total ? done / total : 0})` }}
+        />
+      </span>
+    </div>
+  )
+}
 
 function Category(props: {
   name: string
@@ -245,58 +273,3 @@ function Category(props: {
     </div>
   )
 }
-
-interface SoundRowProps {
-  sound: Sound
-  current: boolean
-  inUse: boolean
-  favourite: boolean
-  usable: boolean
-  onListen: (sound: Sound) => void
-  onUse: (sound: Sound) => void
-}
-
-const SoundRow = memo(function SoundRow(props: SoundRowProps) {
-  const { sound, current, inUse, favourite, usable, onListen, onUse } = props
-  return (
-    <li
-      draggable={usable}
-      onDragStart={(event) => startSoundDrag(event, sound)}
-      className={cx(
-        'group flex h-7 items-center rounded-md pr-1 pl-7 transition-colors',
-        current ? 'bg-raised' : 'hover:bg-raised/60',
-      )}
-    >
-      <button
-        type="button"
-        onClick={() => onListen(sound)}
-        onDoubleClick={() => onUse(sound)}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' || !event.shiftKey) return
-          event.preventDefault()
-          onUse(sound)
-        }}
-        data-hint={
-          usable
-            ? `${sound.name}: click to listen, double-click to use on the selected track, or drag it to any track`
-            : `${sound.name}: click to listen`
-        }
-        className="flex h-full min-w-0 flex-1 items-center gap-2 text-left text-sm"
-      >
-        <span className={cx('max-w-full shrink-0 truncate', inUse && 'font-semibold')}>{sound.name}</span>
-        <span className="truncate text-xs text-ink-3">{sound.character}</span>
-      </button>
-      <IconButton
-        label={favourite ? `Remove ${sound.name} from favourites` : `Add ${sound.name} to favourites`}
-        aria-pressed={favourite}
-        onClick={() => toggleFavourite(sound.id)}
-        className={cx(
-          'size-6!',
-          !favourite && 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
-        )}
-      >
-        <Star size={14} strokeWidth={1.75} fill={favourite ? 'currentColor' : 'none'} />
-      </IconButton>
-    </li>
-  )
-})

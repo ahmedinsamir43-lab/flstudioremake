@@ -1,6 +1,7 @@
 import { PanelLeft, Redo2, Settings2, Undo2 } from 'lucide-react'
 import { useRef } from 'react'
 import { duplicateProject, redoEdit, saveNow, saveToFile, undoEdit } from '../../app/actions'
+import { pickSamples } from '../../app/importSamples'
 import { exportPattern, MIDI_TYPES, readMidi } from '../../app/midiFiles'
 import { openView } from '../../app/keyActions'
 import { navigate } from '../../app/route'
@@ -73,13 +74,14 @@ function FileControls({ project, onDetails }: Props) {
         items={[
           { label: 'New project', onSelect: () => navigate({ name: 'home' }) },
           { label: 'Save now', shortcut: 'Ctrl S', onSelect: () => void saveNow() },
-          { label: 'Save to a file', onSelect: saveToFile },
+          { label: 'Save to a file', onSelect: () => void saveToFile() },
           {
             label: 'Duplicate project',
             onSelect: () =>
               void duplicateProject(project).then((copy) => navigate({ name: 'project', id: copy.id })),
           },
           { label: 'Project details', onSelect: onDetails },
+          { label: 'Import samples', onSelect: () => pickSamples({ kind: 'tracks' }) },
           { label: 'Import a MIDI file', onSelect: () => picker.current?.click() },
           { label: 'Export the pattern as MIDI', onSelect: exportPattern },
           {

@@ -1,4 +1,4 @@
-import { allSounds, type Sound } from '../../src/library/catalog'
+import { factorySounds, type Sound } from '../../src/library/catalog'
 
 /** Ears for the tests: what a rendered sound is like. */
 
@@ -27,7 +27,7 @@ export function fundamental(data: Float32Array, from: number, expected: number):
 }
 
 /** Patches have no samples, they are tested with the synthesizer. */
-export const rendered = allSounds.filter((s) => s.source.kind === 'code')
+export const rendered = factorySounds.filter((s) => s.source.kind === 'code')
 export function render(sound: Sound, sampleRate: number, root = sound.rootPitch): Float32Array {
   if (sound.source.kind !== 'code') throw new Error(`${sound.id} is not rendered`)
   return sound.source.render(sampleRate, root).data

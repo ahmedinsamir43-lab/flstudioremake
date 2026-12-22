@@ -8,8 +8,10 @@ import {
   type Pattern,
   type Project,
   type SamplerInstrument,
+  type BassInstrument,
+  type Envelope,
+  type Preset,
   type SynthInstrument,
-  type SynthPatch,
   type Track,
   type TrackColor,
 } from './schema'
@@ -32,21 +34,41 @@ export interface SoundRef {
   color: TrackColor
   /** What kind of sound it is, like Kicks. */
   category?: string
-  /** Set for sounds that are played by the synthesizer instead of a sample. */
-  patch?: SynthPatch
+  /** Set for sounds that are made while they play instead of being a recording. */
+  preset?: Preset
   /**
    * How a sampler starts out with this sound. Left out, notes ring to their end
    * and a pitched sound cuts itself off, as an 808 should.
    */
-  manner?: Pick<SamplerInstrument, 'mono' | 'gate'>
+  manner?: Partial<Omit<SamplerInstrument, 'type' | 'soundId'>>
 }
 
-const mannerOf = ({ manner, pitched }: SoundRef) => manner ?? { mono: pitched, gate: false }
+/** A sampler that plays a recording just as it is. */
+export const plainSampler = (soundId: string): SamplerInstrument => ({
+  type: 'sampler',
+  soundId,
+  tune: 0,
+  length: 1,
+  mono: false,
+  gate: false,
+  region: { start: 0, end: 1 },
+  loop: null,
+  reverse: false,
+  gainDb: 0,
+  fadeIn: 0,
+  fadeOut: 0,
+  envelope: { attack: 0.001, decay: 0.3, sustain: 1, release: 0.12 },
+  glide: 0,
+})
 
 export const DEFAULT_VELOCITY = 100
 export const ACCENT_VELOCITY = 127
 
 // Lookups
+
+/** Every sound a project cannot do without. */
+export const soundIdsOf = (project: Project): Set<string> =>
+  new Set(project.tracks.map((track) => track.instrument.soundId))
 
 export const findTrack = (project: Project, trackId: string | null) =>
   project.tracks.find((t) => t.id === trackId)
@@ -116,10 +138,8 @@ export const updateProject = (project: Project, patch: Partial<ProjectSettings>)
 
 // Tracks
 
-export const createInstrument = (sound: SoundRef): Instrument =>
-  sound.patch
-    ? { type: 'synth', soundId: sound.id, ...sound.patch }
-    : { type: 'sampler', soundId: sound.id, tune: 0, length: 1, ...mannerOf(sound) }
+export const createInstrument = ({ id, preset, pitched, manner }: SoundRef): Instrument =>
+  preset ? { ...preset, soundId: id } : { ...plainSampler(id), mono: pitched, ...manner }
 
 export function createTrack(sound: SoundRef, name = sound.name): Track {
   return {
@@ -225,6 +245,24 @@ export const updateSynth = (
     t.instrument.type === 'synth' ? { ...t, instrument: change(t.instrument) } : t,
   )
 
+export const updateBass = (
+  project: Project,
+  trackId: string,
+  patch: Partial<Omit<BassInstrument, 'type' | 'envelope'>> & { envelope?: Partial<Envelope> },
+) =>
+  mapTrack(project, trackId, (t) =>
+    t.instrument.type === 'bass808'
+      ? {
+          ...t,
+          instrument: {
+            ...t.instrument,
+            ...patch,
+            envelope: { ...t.instrument.envelope, ...patch.envelope },
+          },
+        }
+      : t,
+  )
+
 /**
  * Gives all notes one pitch, for sounds that have only one. A chord becomes a
  * single hit, its loudest note.
@@ -259,15 +297,17 @@ export function setTrackSound(
 ): Project {
   const track = findTrack(project, trackId)
   if (!track || track.instrument.soundId === next.id) return project
+  const fresh = createInstrument(next)
   const swapped = mapTrack(project, trackId, (t) => ({
     ...t,
     // A name or a colour that somebody chose stays.
     name: previous && isOutdated(t.name, previous, next) ? next.name : t.name,
     color: previous && t.color === previous.color ? next.color : t.color,
+    // Where a recording is cut belongs to that recording. How it is played is a matter of taste.
     instrument:
-      t.instrument.type === 'sampler' && !next.patch
-        ? { ...t.instrument, soundId: next.id, ...mannerOf(next) }
-        : createInstrument(next),
+      t.instrument.type === 'sampler' && fresh.type === 'sampler'
+        ? { ...fresh, tune: t.instrument.tune, length: t.instrument.length }
+        : fresh,
   }))
   if (next.pitched && previous?.pitched) return swapped
   const pitch = defaultPitch(next, project.key)

@@ -2,6 +2,7 @@ import { velocityToGain } from '../../core/gain'
 import type { Instrument, SynthPatch, Wave } from '../../core/schema'
 import { clamp } from '../../core/timing'
 import { noiseSource } from '../../library/dsp/primitives'
+import { constant, releaseConstant, shape } from './envelope'
 import { Fader, type Touch, type Voice } from './voice'
 
 /** Level of one voice at full force. A chord of four still leaves headroom. */
@@ -14,9 +15,6 @@ const KEY_TRACKING = 0.35
 const FILTER_LEVEL = { low: 1, band: 2.4, high: 1 } as const
 const HARMONICS = 2048
 const NOISE_SECONDS = 2
-
-/** An envelope stage is through after four time constants. */
-const constant = (seconds: number) => seconds / 4
 
 interface Shared {
   waves: Map<string, PeriodicWave>
@@ -173,9 +171,7 @@ export function playSynth(
 
   const amp = new GainNode(ctx, { gain: 0 })
   const peak = velocityToGain(velocity) * VOICE_LEVEL * FILTER_LEVEL[patch.filter.type]
-  amp.gain.setValueAtTime(0, at)
-  amp.gain.linearRampToValueAtTime(peak, at + envelope.attack)
-  amp.gain.setTargetAtTime(peak * envelope.sustain, at + envelope.attack, constant(envelope.decay))
+  shape(amp.gain, envelope, peak, at)
   input.connect(second).connect(amp)
 
   let last: AudioNode = amp
@@ -209,7 +205,7 @@ export function playSynth(
   for (const source of sources) source.start(at)
   sources[0]!.onended = ended
 
-  const release = (time: number) => fader.fade(time, constant(envelope.release) * 0.8)
+  const release = (time: number) => fader.fade(time, releaseConstant(envelope.release))
   if (seconds !== null) release(at + seconds)
 
   const move = (param: AudioParam, value: number) => param.setTargetAtTime(value, ctx.currentTime, 0.015)

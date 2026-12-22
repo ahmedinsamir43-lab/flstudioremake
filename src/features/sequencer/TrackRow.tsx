@@ -9,6 +9,7 @@ import {
   pasteSteps,
   shiftTrack,
 } from '../../app/actions'
+import { importSamples } from '../../app/importSamples'
 import { exportTrack } from '../../app/midiFiles'
 import { strikeTrack } from '../../app/playing'
 import { DEFAULT_VELOCITY, renameTrack, updateChannel, updateTrack } from '../../core/commands'
@@ -103,10 +104,13 @@ export const TrackRow = memo(function TrackRow(props: Props) {
   const { track, index, isLast, notes, grid, lane, selected, silent } = props
   const sound = findSound(track.instrument.soundId)
   const gestures = useStepGestures(track.id, track.name)
-  const drop = useSoundDrop((next) => {
-    assignSound(track.id, next)
-    selectTrack(track.id)
-  })
+  const drop = useSoundDrop(
+    (next) => {
+      assignSound(track.id, next)
+      selectTrack(track.id)
+    },
+    (files) => void importSamples(files, { kind: 'track', id: track.id }),
+  )
   const byCell = notesByCell(notes, lane)
   const pitched = sound?.pitched ?? false
   const { mute, solo } = track.channel

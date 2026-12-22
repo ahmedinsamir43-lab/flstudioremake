@@ -1,10 +1,9 @@
 import { Ellipsis } from 'lucide-react'
-import { deleteProject, duplicateProject } from '../../app/actions'
+import { deleteProject, duplicateProject, saveToFile } from '../../app/actions'
 import { navigate } from '../../app/route'
 import { findPattern } from '../../core/commands'
 import { keyLabel } from '../../core/music'
 import type { Project } from '../../core/schema'
-import { downloadProject } from '../../storage/projectFile'
 import type { StoredProject } from '../../storage/projectRepository'
 import { IconButton } from '../../ui/Button'
 import { Menu } from '../../ui/Menu'
@@ -85,7 +84,7 @@ export function RecentProjects(props: { entries: readonly StoredProject[]; onCha
               items={[
                 { label: 'Open', onSelect: () => navigate({ name: 'project', id: project.id }) },
                 { label: 'Duplicate', onSelect: () => void duplicateProject(project).then(onChange) },
-                { label: 'Save to a file', onSelect: () => downloadProject(project) },
+                { label: 'Save to a file', onSelect: () => void saveToFile(project) },
                 {
                   label: 'Delete',
                   danger: true,

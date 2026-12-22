@@ -4,9 +4,10 @@ import { edit } from '../../state/projectStore'
 import { Knob } from '../../ui/Knob'
 import { Segmented } from '../../ui/controls'
 import { cx } from '../../ui/cx'
-import { EnvelopeCurve } from './EnvelopeCurve'
-import { CutoffKnob, formatSemitones, formatShare, formatTime, ReleaseKnob } from './knobs'
+import { EnvelopeSection } from './EnvelopeSection'
+import { CutoffKnob, formatSemitones, formatShare, formatTime } from './knobs'
 import { PanelSection } from './PanelSection'
+import { Knobs, Toggle } from './Toggle'
 
 interface Props {
   trackId: string
@@ -204,46 +205,12 @@ export function SynthPanel({ trackId, synth }: Props) {
         </Knobs>
       </PanelSection>
 
-      <PanelSection title="Envelope">
-        <EnvelopeCurve envelope={envelope} />
-        <Knobs>
-          {(['attack', 'decay'] as const).map((stage) => (
-            <Knob
-              key={stage}
-              label={stage === 'attack' ? 'Attack' : 'Decay'}
-              value={envelope[stage]}
-              min={0.001}
-              max={8}
-              step={0.001}
-              curve="log"
-              defaultValue={stage === 'attack' ? 0.005 : 0.3}
-              format={formatTime}
-              hint={
-                stage === 'attack'
-                  ? 'How long a note takes to get loud'
-                  : 'How long it takes to fall from there to the sustain level'
-              }
-              onChange={(value, gesture) =>
-                change(stage, (s) => ({ ...s, envelope: { ...s.envelope, [stage]: value } }), gesture)
-              }
-            />
-          ))}
-          <Knob
-            label="Sustain"
-            value={envelope.sustain}
-            min={0}
-            max={1}
-            step={0.01}
-            defaultValue={0.8}
-            format={formatShare}
-            hint="How loud a note stays while it is held"
-            onChange={(sustain, gesture) =>
-              change('sustain', (s) => ({ ...s, envelope: { ...s.envelope, sustain } }), gesture)
-            }
-          />
-          <ReleaseKnob trackId={trackId} synth={synth} />
-        </Knobs>
-      </PanelSection>
+      <EnvelopeSection
+        envelope={envelope}
+        onChange={(stage, value, gesture) =>
+          change(stage, (s) => ({ ...s, envelope: { ...s.envelope, [stage]: value } }), gesture)
+        }
+      />
 
       <PanelSection
         title="Movement"
@@ -287,39 +254,6 @@ export function SynthPanel({ trackId, synth }: Props) {
         </Knobs>
       </PanelSection>
     </>
-  )
-}
-
-export const Knobs = ({ children }: { children: React.ReactNode }) => (
-  <div className="grid grid-cols-4 justify-items-center">{children}</div>
-)
-
-interface ToggleProps {
-  label: string
-  hint: string
-  on: boolean
-  onChange: (on: boolean) => void
-}
-
-/** A switch the size of a knob, so it can stand in a row of them. */
-export function Toggle({ label, hint, on, onChange }: ToggleProps) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      aria-label={label}
-      data-hint={hint}
-      onClick={() => onChange(!on)}
-      className="flex flex-col items-center gap-0.5 rounded-sm"
-    >
-      <span className="flex h-[38px] items-center">
-        <span className={cx('flex h-5 w-9 rounded-sm bg-well p-0.5', on && 'justify-end')}>
-          <span className={cx('h-4 w-4 rounded-xs transition-colors', on ? 'bg-track' : 'bg-pad')} />
-        </span>
-      </span>
-      <span className="text-xs whitespace-nowrap text-ink-2">{label}</span>
-      <span className="text-xs text-ink-3">{on ? 'On' : 'Off'}</span>
-    </button>
   )
 }
 

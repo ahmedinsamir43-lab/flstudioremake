@@ -1,12 +1,14 @@
 import type { SoundRef } from '../core/commands'
-import type { TrackColor } from '../core/schema'
+import type { MusicalKey, TrackColor } from '../core/schema'
+import { sharesNotes } from '../core/music'
 import * as drums from './dsp/drums'
 import * as fx from './dsp/effects'
 import * as tonal from './dsp/tonal'
 import { factoryInstruments } from './instruments'
-import { factoryPatches } from './patches'
+import { factoryBasses, factoryPatches } from './patches'
 
 export const GROUPS = {
+  own: 'Your samples',
   drums: 'Drums',
   bass: 'Bass',
   band: 'Instruments',
@@ -26,13 +28,21 @@ export interface Rendered {
 /**
  * Where the audio of a sound comes from. Drums and one-shots are rendered once
  * from code. Instruments have several zones, each rendered at its own pitch, so
- * no note has to be stretched far. Patches are played live by the synthesizer. Sample packs and
- * imported files (phase 4) add `{ kind: 'url' }` and `{ kind: 'stored' }` here
- * and one branch in the sample bank.
+ * no note has to be stretched far. Presets are played live by the synthesizer
+ * or the 808. Stored sounds are files of the user, see core/samples.ts. Packs
+ * that come over the network would be one more kind here and one more branch in
+ * the sample bank.
  */
 export type SoundSource =
   | { kind: 'code'; zones: readonly number[]; render: (sampleRate: number, root: number) => Rendered }
-  | { kind: 'patch' }
+  | { kind: 'preset' }
+  | {
+      kind: 'stored'
+      /** The exact pitch of the recording, cents behind the point. */
+      root: number
+      seconds: number
+      peaks: readonly number[]
+    }
 
 export interface Sound extends SoundRef {
   group: GroupId
@@ -40,8 +50,10 @@ export interface Sound extends SoundRef {
   /** What it sounds like, in a word or two. Also searched. */
   character: string
   source: SoundSource
-  /** Seconds a sample takes to die away once its key goes up. */
-  release?: number
+  /** Words to filter by, on top of the character. */
+  tags?: readonly string[]
+  key?: MusicalKey | null
+  bpm?: number | null
   /** Soft notes are duller, as on an instrument that is played softly. */
   dynamic?: boolean
 }
@@ -64,6 +76,9 @@ const code = (render: (sr: number) => Float32Array, root = DRUM_PITCH): SoundSou
 
 /** Colour of a new track. Drums are warm, basses blue, melodies violet. */
 const COLORS: Record<string, TrackColor> = {
+  Loops: 'rust',
+  Vocals: 'rust',
+  'One-shots': 'moss',
   Kicks: 'ember',
   Snares: 'brass',
   Claps: 'brass',
@@ -94,7 +109,7 @@ const COLORS: Record<string, TrackColor> = {
   Keys: 'violet',
   'Chord stabs': 'violet',
 }
-const colorOf = (category: string): TrackColor => COLORS[category] ?? 'ash'
+export const colorOf = (category: string): TrackColor => COLORS[category] ?? 'ash'
 
 const drum =
   (category: string) =>
@@ -154,7 +169,7 @@ const bells = pitched('melodic', 'Bells')
 const plucks = pitched('melodic', 'Plucks')
 const stabs = pitched('melodic', 'Chord stabs')
 
-const factorySounds: Sound[] = [
+export const factorySounds: readonly Sound[] = [
   kick('kick.anvil', 'Anvil', 'punchy', (sr) =>
     drums.kick(sr, { body: 50, punch: 190, snap: 0.028, length: 0.42, click: 0.35, drive: 2.2 }),
   ),
@@ -292,6 +307,19 @@ const factorySounds: Sound[] = [
   b808('808.stub', 'Stub', 'short, tight', 36, (sr, root) =>
     tonal.bass808(sr, { root, length: 0.6, drive: 2.4, punch: 2.2, cutoff: 3200 }),
   ),
+  ...factoryBasses.map(
+    ({ id, patch, ...entry }): Sound => ({
+      ...entry,
+      id: `factory.808.${id}`,
+      group: 'bass',
+      category: '808',
+      rootPitch: 36,
+      pitched: true,
+      color: colorOf('808'),
+      preset: { type: 'bass808', ...patch },
+      source: { kind: 'preset' },
+    }),
+  ),
   sub('sub.deep', 'Deep', 'pure sine', 36, (sr, root) => tonal.subBass(sr, root, 1.2, 0)),
   sub('sub.warm', 'Warm', 'rounded', 36, (sr, root) => tonal.subBass(sr, root, 0.9, 1)),
   synthBass('bass.hinge', 'Hinge', 'plucked saw', 36, (sr, root) =>
@@ -342,8 +370,8 @@ const factorySounds: Sound[] = [
       group: 'synth',
       pitched: true,
       color: colorOf(entry.category),
-      patch,
-      source: { kind: 'patch' },
+      preset: { type: 'synth', ...patch },
+      source: { kind: 'preset' },
     }),
   ),
 
@@ -360,24 +388,47 @@ export const factoryPack: SoundPack = {
   sounds: factorySounds,
 }
 
-const packs: readonly SoundPack[] = [factoryPack]
-export const allSounds: readonly Sound[] = packs.flatMap((pack) => pack.sounds)
-
-const byId = new Map(allSounds.map((sound) => [sound.id, sound]))
-export const findSound = (id: string): Sound | undefined => byId.get(id)
-
 export interface CategoryNode {
   group: GroupId
   category: string
   sounds: Sound[]
 }
 
-export const categories: readonly CategoryNode[] = allSounds.reduce<CategoryNode[]>((nodes, sound) => {
-  const node = nodes.find((n) => n.group === sound.group && n.category === sound.category)
-  if (node) node.sounds.push(sound)
-  else nodes.push({ group: sound.group, category: sound.category, sounds: [sound] })
-  return nodes
-}, [])
+/** Everything there is to play. Replaced as a whole when something changes. */
+export interface Library {
+  sounds: readonly Sound[]
+  categories: readonly CategoryNode[]
+}
+
+const libraryOf = (sounds: readonly Sound[]): Library => ({
+  sounds,
+  categories: sounds.reduce<CategoryNode[]>((nodes, sound) => {
+    const node = nodes.find((n) => n.group === sound.group && n.category === sound.category)
+    if (node) node.sounds.push(sound)
+    else nodes.push({ group: sound.group, category: sound.category, sounds: [sound] })
+    return nodes
+  }, []),
+})
+
+const factoryById = new Map(factorySounds.map((sound) => [sound.id, sound]))
+let ownById: ReadonlyMap<string, Sound> = new Map()
+let library = libraryOf(factorySounds)
+const listeners = new Set<() => void>()
+
+export const getLibrary = (): Library => library
+export const subscribeLibrary = (listener: () => void): (() => void) => {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+/** Puts the samples of the user next to the sounds that come with the app. */
+export function setOwnSounds(sounds: readonly Sound[]): void {
+  ownById = new Map(sounds.map((sound) => [sound.id, sound]))
+  library = libraryOf([...sounds, ...factorySounds])
+  for (const listener of listeners) listener()
+}
+
+export const findSound = (id: string): Sound | undefined => factoryById.get(id) ?? ownById.get(id)
 
 /** Chord samples have their third baked in, so there is one of each for minor and major. */
 const CHORD_TWINS: Record<string, string> = {
@@ -386,12 +437,34 @@ const CHORD_TWINS: Record<string, string> = {
 }
 export const chordTwin = (sound: Sound) => findSound(CHORD_TWINS[sound.id] ?? '')
 
-/** Every word has to match somewhere in name, category, group or character. */
-export function searchSounds(query: string): Sound[] {
+/** Single words from the character and the tags, for filtering. */
+export const tagsOf = ({ character, tags = [] }: Sound): string[] => [
+  ...new Set([...character.split(', '), ...tags].filter(Boolean)),
+]
+
+export interface SoundFilter {
+  tags: readonly string[]
+  /** Only sounds that are in this key or a related one. */
+  key?: MusicalKey | null
+  /** Only sounds in about this tempo, or half or double of it. */
+  bpm?: number | null
+}
+
+/** A tempo this close can be played along without anybody noticing. */
+const TEMPO_REACH = 0.04
+const fitsTempo = (own: number, wanted: number) =>
+  [0.5, 1, 2].some((factor) => Math.abs((own * factor) / wanted - 1) <= TEMPO_REACH)
+
+/** Every word has to match somewhere in name, category, group, character or tags. */
+export function searchSounds(query: string, { tags, key, bpm }: SoundFilter = { tags: [] }): Sound[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  return allSounds.filter((sound) => {
+  return library.sounds.filter((sound) => {
+    const own = tagsOf(sound)
+    if (!tags.every((tag) => own.includes(tag))) return false
+    if (key && !(sound.key && sharesNotes(sound.key, key))) return false
+    if (bpm && !(sound.bpm && fitsTempo(sound.bpm, bpm))) return false
     const text =
-      `${sound.name} ${sound.category} ${GROUPS[sound.group]} ${sound.character}`.toLowerCase()
+      `${sound.name} ${sound.category} ${GROUPS[sound.group]} ${own.join(' ')}`.toLowerCase()
     return words.every((word) => text.includes(word))
   })
 }
@@ -399,7 +472,7 @@ export function searchSounds(query: string): Sound[] {
 /** The next or previous sound in the same category, wrapping around. */
 export function neighbourSound(id: string, direction: 1 | -1): Sound | undefined {
   const sound = findSound(id)
-  const siblings = categories.find(
+  const siblings = library.categories.find(
     (n) => n.group === sound?.group && n.category === sound?.category,
   )?.sounds
   if (!sound || !siblings) return undefined

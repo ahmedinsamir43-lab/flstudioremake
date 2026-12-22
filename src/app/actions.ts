@@ -27,10 +27,11 @@ import {
 import { DRUM_PITCH, findSound, type Sound } from '../library/catalog'
 import { edit, openProject, redo, selectPattern, selectTrack, undo, useProject } from '../state/projectStore'
 import { showToast } from '../state/toastStore'
-import { deserializeProject, downloadProject } from '../storage/projectFile'
+import { downloadProject, FILE_EXTENSION, readProjectFile } from '../storage/projectFile'
 import type { StoredProject } from '../storage/projectRepository'
 import { announce } from '../ui/hint'
 import { navigate } from './route'
+import { addSamples, samplesFor, samplesReady } from './samples'
 import { autosave, repository } from './services'
 
 /** What the user can do. Buttons, shortcuts and menus all end up here. */
@@ -55,7 +56,7 @@ export async function createAndOpen(project: Project): Promise<void> {
 export async function openStored(id: string): Promise<boolean> {
   if (useProject.getState().project?.id === id) return true
   try {
-    const stored = await repository.get(id)
+    const [stored] = await Promise.all([repository.get(id), samplesReady])
     if (stored) {
       openProject(stored.project, stored.session)
       return true
@@ -69,9 +70,17 @@ export async function openStored(id: string): Promise<boolean> {
   return false
 }
 
+export const projectFileIn = (files: FileList) =>
+  [...files].find((file) => file.name.endsWith(FILE_EXTENSION) || file.type === 'application/json')
+
 export async function openFile(file: File): Promise<void> {
   try {
-    await createAndOpen(deserializeProject(await file.text()))
+    const { project, samples } = readProjectFile(await file.text())
+    await addSamples(samples).catch((error: unknown) => {
+      console.error('Could not store the samples of the file', error)
+      showToast('There is no room for the samples of this project', { tone: 'error' })
+    })
+    await createAndOpen(project)
   } catch (error) {
     console.error('Could not open file', error)
     const message = error instanceof ProjectFormatError ? error.message : 'The file could not be read'
@@ -101,9 +110,14 @@ export async function saveNow(): Promise<void> {
   if (useProject.getState().saveStatus === 'saved') announce('Saved in this browser')
 }
 
-export function saveToFile(): void {
-  const { project } = useProject.getState()
-  if (project) downloadProject(project)
+export async function saveToFile(project = useProject.getState().project): Promise<void> {
+  if (!project) return
+  try {
+    downloadProject(project, await samplesFor(project))
+  } catch (error) {
+    console.error('Could not write the project file', error)
+    showToast('The project file could not be written', { tone: 'error' })
+  }
 }
 
 // History

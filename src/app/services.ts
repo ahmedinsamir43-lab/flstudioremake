@@ -5,20 +5,23 @@ import { useSettings } from '../state/settingsStore'
 import { showToast } from '../state/toastStore'
 import { once, openDatabase } from '../storage/database'
 import { LocalProjectRepository, type ProjectRepository } from '../storage/projectRepository'
+import { LocalSampleRepository, type SampleRepository } from '../storage/sampleRepository'
 
 /**
  * The place where the layers meet. Audio, storage and state do not know each
  * other, they are wired together here and nowhere else.
  */
 
-export const engine = new AudioEngine({
+const connect = once(() => openDatabase())
+export const sampleRepository: SampleRepository = new LocalSampleRepository(connect)
+
+export const engine = new AudioEngine((id) => sampleRepository.read(id), {
   onError(message, detail) {
     console.error(message, detail)
     showToast(message, { tone: 'error' })
   },
 })
 
-const connect = once(() => openDatabase())
 export const repository: ProjectRepository = new LocalProjectRepository(connect)
 export const kitRepository: ProjectRepository = new LocalProjectRepository(connect, 'kits')
 

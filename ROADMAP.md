@@ -7,8 +7,8 @@ Jede Phase endet mit einer App, die startet, getestet ist und sich benutzen läs
 | 1 | Fundament: Dashboard, Projekte, Arbeitsbereich, Engine, Speichern | **fertig** |
 | 2 | Beatmaker: Rolls, feinere Raster, Spurverwaltung, Kits | **fertig** |
 | 3 | Piano Roll, Synthesizer, Akkordhilfe, MIDI | **fertig** |
-| 4 | Sound Library mit eigenen Samples | als Nächstes |
-| 5 | Arrangement und Song-Modus | geplant |
+| 4 | Sound Library mit eigenen Samples, Sample-Editor, 808 | **fertig** |
+| 5 | Arrangement und Song-Modus | als Nächstes |
 | 6 | Mixer und Effekte | geplant |
 | 7 | Export: WAV, MP3, MIDI, Stems | geplant |
 | 8 | Assistent | geplant |
@@ -64,14 +64,17 @@ Ob ein Beat mit Rolls und Zufall nach dem Neuladen gleich klingt, prüft ein eig
 - [x] Eigene Farbe je Spur, neue Kopfleiste mit Transport und Ausgang
 - [ ] Test mit einem echten MIDI-Keyboard. Geprüft ist bisher mit nachgestellten MIDI-Nachrichten
 
-## Phase 4: Sound Library
+## Phase 4: Sound Library (fertig)
 
-- [ ] Import per Drag-and-drop (WAV, MP3, OGG, FLAC), gespeichert in IndexedDB
-- [ ] Samples mit in die Projektdatei
-- [ ] Filter nach Tonart, Tempo und Charakter, eigene Tags
-- [ ] Sample-Editor: Start, Ende, Loop, Fades, umkehren, normalisieren
-- [ ] Eigene Oberfläche für das 808-Instrument mit Glide, Hüllkurve und Verzerrung
-- [ ] Sound Packs mit Lizenzangabe. Fremde Samples nur mit geklärter Lizenz
+- [x] Import per Drag-and-drop oder Dateidialog, einzelne Dateien und ganze Ordner, gespeichert in IndexedDB
+- [x] Automatisch einsortiert: Art, Tonart und Tempo aus dem Namen, Grundton aus dem Klang
+- [x] Samples mit in die Projektdatei, auch in eigenen Kits
+- [x] Filter nach Tonart, Tempo und Charakter, eigene Tags
+- [x] Sample-Editor: Start, Ende, Loop, Fades, umkehren, normalisieren
+- [x] Sampler mit Hüllkurve, Gain und Glide
+- [x] 808-Instrument mit eigener Oberfläche: Punch, Klick, Verzerrung, Glide, Hüllkurve, fünf Klänge
+- [x] Lizenzfeld je Sample. Fremde Samples liefert BEATFORGE nicht mit
+- [ ] Time-Stretching, damit Loops dem Projekttempo folgen. Bis dahin helfen Tune und passendes Tempo
 
 ## Phase 5: Arrangement
 

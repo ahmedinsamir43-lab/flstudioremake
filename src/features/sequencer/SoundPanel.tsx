@@ -1,5 +1,6 @@
 import type { Track } from '../../core/schema'
 import { CutoffKnob, LengthKnob, LevelKnob, PanKnob, ReleaseKnob, TuneKnob } from '../instrument/knobs'
+import { DecayKnob, DriveKnob } from '../instrument/BassPanel'
 import { SoundSwitch } from '../instrument/SoundSwitch'
 import { HEAD_WIDTH } from './geometry'
 
@@ -19,6 +20,11 @@ export function SoundPanel({ track }: { track: Track }) {
           <>
             <TuneKnob trackId={id} sampler={instrument} />
             <LengthKnob trackId={id} sampler={instrument} />
+          </>
+        ) : instrument.type === 'bass808' ? (
+          <>
+            <DriveKnob trackId={id} bass={instrument} />
+            <DecayKnob trackId={id} bass={instrument} />
           </>
         ) : (
           <>

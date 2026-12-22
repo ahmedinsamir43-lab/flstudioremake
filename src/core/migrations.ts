@@ -46,7 +46,34 @@ const migrations: Record<number, (doc: Raw) => Raw> = {
       }
     }),
   }),
+  // Samplers got a region, a loop, fades, an envelope and glide.
+  3: (doc) => ({
+    ...doc,
+    schemaVersion: 4,
+    tracks: mapRecords(doc.tracks, (track) => {
+      const { instrument } = track
+      if (!isRecord(instrument) || instrument.type !== 'sampler') return track
+      const isHeld = HELD_IN_3.test(String(instrument.soundId))
+      return {
+        ...track,
+        instrument: {
+          ...instrument,
+          region: { start: 0, end: 1 },
+          loop: null,
+          reverse: false,
+          gainDb: 0,
+          fadeIn: 0,
+          fadeOut: 0,
+          envelope: { attack: 0.001, decay: 0.3, sustain: 1, release: isHeld ? 0.3 : 0.12 },
+          glide: 0,
+        },
+      }
+    }),
+  }),
 }
+
+/** Instruments of version 3 that die away slowly once their key goes up. */
+const HELD_IN_3 = /^factory\.(piano|guitar|strings|brass|wood|organ|voice)\./
 
 /** What the sounds that existed in version 2 look like. */
 const COLORS_IN_2 = [

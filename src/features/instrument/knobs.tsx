@@ -89,6 +89,21 @@ export const LengthKnob = ({ trackId, sampler }: SamplerProps) => (
   />
 )
 
+export const SampleGainKnob = ({ trackId, sampler }: SamplerProps) => (
+  <Knob
+    label="Gain"
+    value={sampler.gainDb}
+    min={-36}
+    max={36}
+    step={0.1}
+    origin={0}
+    defaultValue={0}
+    format={formatDb}
+    hint="Louder or quieter before everything else"
+    onChange={(gainDb, gesture) => edit('sample gain', (p) => updateSampler(p, trackId, { gainDb }), gesture)}
+  />
+)
+
 interface SynthProps {
   trackId: string
   synth: SynthInstrument

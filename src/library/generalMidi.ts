@@ -1,5 +1,5 @@
 import type { Track } from '../core/schema'
-import { categories, findSound, type Sound } from './catalog'
+import { findSound, getLibrary, type Sound } from './catalog'
 
 /**
  * Which key means which drum on MIDI channel 10, as the General MIDI standard
@@ -154,7 +154,7 @@ export function soundForPart(
   const starts = new Set(notes.map((n) => n.start)).size
   const hasChords = notes.length > starts * 1.4
   const pick = (category: string) =>
-    categories.find((node) => node.group === 'synth' && node.category === category)!.sounds[0]!
+    getLibrary().categories.find((node) => node.group === 'synth' && node.category === category)!.sounds[0]!
   if (average < 48 && !hasChords) return pick('Basses')
   return pick(hasChords || average < 72 ? 'Keys' : 'Plucks')
 }

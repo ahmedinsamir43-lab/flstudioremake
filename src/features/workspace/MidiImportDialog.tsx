@@ -10,7 +10,7 @@ import {
 import type { MidiPart } from '../../core/midi'
 import { pitchLabel } from '../../core/music'
 import type { Project } from '../../core/schema'
-import { categories, findSound } from '../../library/catalog'
+import { findSound, getLibrary } from '../../library/catalog'
 import { Button } from '../../ui/Button'
 import { Select } from '../../ui/controls'
 import { Dialog } from '../../ui/Dialog'
@@ -132,8 +132,8 @@ function DestinationSelect({ label, part, project, value, onChange }: Destinatio
         </optgroup>
       )}
       <optgroup label="On a new track with">
-        {categories
-          .filter((node) => node.group !== 'drums' && node.group !== 'fx')
+        {getLibrary()
+          .categories          .filter((node) => node.group !== 'drums' && node.group !== 'fx')
           .flatMap((node) =>
             node.sounds.map((sound) => (
               <option key={sound.id} value={`new:${sound.id}`}>

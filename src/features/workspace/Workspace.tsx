@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { useCompact } from '../../app/hooks'
-import { midiFileIn, readMidi, usePendingMidi } from '../../app/midiFiles'
+import { takeDrop } from '../../app/importSamples'
+import { usePendingMidi } from '../../app/midiFiles'
 import { useProject } from '../../state/projectStore'
 import { updateSettings, useSettings } from '../../state/settingsStore'
-import { showToast } from '../../state/toastStore'
 import { setView, useView } from '../../state/viewStore'
 import { LibraryPanel } from '../library/LibraryPanel'
 import { SettingsDialog } from '../settings/SettingsDialog'
@@ -40,9 +40,7 @@ export function Workspace() {
       onDrop={(event) => {
         if (!event.dataTransfer.types.includes('Files')) return
         event.preventDefault()
-        const file = midiFileIn(event.dataTransfer.files)
-        if (file) void readMidi(file)
-        else showToast('Drop a MIDI file here. Samples of your own come in phase 4')
+        takeDrop(event.dataTransfer, { kind: 'tracks' })
       }}
     >
       <TopBar

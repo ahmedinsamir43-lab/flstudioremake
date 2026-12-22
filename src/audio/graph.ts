@@ -1,7 +1,9 @@
 import { dbToGain } from '../core/gain'
+import { createInstrument } from '../core/commands'
 import type { Instrument, Note, Pattern, Project, Track } from '../core/schema'
 import { isAudible } from '../core/sequence'
 import { findSound } from '../library/catalog'
+import { playBass } from './instruments/bass808'
 import { playSample } from './instruments/sampler'
 import { playSynth, prepareSynth } from './instruments/synth'
 import type { Touch, Voice } from './instruments/voice'
@@ -10,8 +12,8 @@ import limiterUrl from './worklets/limiter.worklet.ts?worker&url'
 
 /** Time constant for parameter moves. Fast to the ear, slow enough not to zip. */
 const SMOOTH = 0.008
-/** Notes one synthesizer may sound at once. The oldest makes room. */
-const POLYPHONY = 16
+/** Notes one track may sound at once. The oldest makes room. */
+const POLYPHONY = { synth: 16, bass808: 16, sampler: 32 } as const
 /** Notes this close together in seconds count as played without a break, so they glide. */
 const LEGATO = 0.03
 /** How long a library sound is held when it is only listened to. */
@@ -121,7 +123,7 @@ export class PlaybackGraph {
 
   /** Whether a track can sound right away. Samples have to be loaded first. */
   isReady({ instrument }: Track): boolean {
-    return instrument.type === 'synth' || this.bank.peek(instrument.soundId, 0) !== undefined
+    return instrument.type !== 'sampler' || this.bank.peek(instrument.soundId, 0) !== undefined
   }
 
   /**
@@ -147,7 +149,7 @@ export class PlaybackGraph {
     const at = Math.max(time, this.ctx.currentTime)
     const { last } = channel
     const from = instrument.mono && last && last.until > at - LEGATO ? last.pitch : null
-    if (instrument.type === 'synth') this.makeRoom(track.id, at)
+    this.makeRoom(track.id, POLYPHONY[instrument.type], at)
     const voice = this.start(instrument, { pitch, velocity, at, seconds }, channel.input, {
       trackId: track.id,
       note: id === undefined ? null : { id, pitch },
@@ -161,10 +163,8 @@ export class PlaybackGraph {
   audition(soundId: string, time: number): boolean {
     const sound = findSound(soundId)
     if (!sound) return false
-    const instrument: Instrument = sound.patch
-      ? { type: 'synth', soundId, ...sound.patch }
-      : { type: 'sampler', soundId, tune: 0, length: 1, mono: false, gate: sound.manner?.gate ?? false }
-    const slow = sound.patch ? sound.patch.envelope.attack * 1.5 : 0
+    const instrument = createInstrument(sound)
+    const slow = instrument.envelope.attack * 1.5
     const touch: Touch = {
       pitch: sound.rootPitch,
       velocity: 105,
@@ -193,11 +193,13 @@ export class PlaybackGraph {
     let voice: Voice
     if (instrument.type === 'synth') {
       voice = playSynth(ctx, instrument, touch, ended, from)
+    } else if (instrument.type === 'bass808') {
+      voice = playBass(ctx, instrument, touch, ended, from)
     } else {
       const zone = this.bank.peek(instrument.soundId, touch.pitch + instrument.tune)
       const sound = findSound(instrument.soundId)
       if (!zone || !sound) return null
-      voice = playSample(ctx, zone, instrument, sound, touch, ended)
+      voice = playSample(ctx, zone, instrument, sound.dynamic ?? false, touch, ended, from)
     }
     const { chokeKey } = owner
     if (chokeKey) {
@@ -214,13 +216,13 @@ export class PlaybackGraph {
     return voice
   }
 
-  private makeRoom(trackId: string, at: number): void {
+  private makeRoom(trackId: string, most: number, at: number): void {
     const sounding = [...this.playing].filter(
       (p) => p.trackId === trackId && p.voice.startsAt <= at && p.voice.endsAt > at,
     )
     sounding
       .sort((a, b) => a.voice.startsAt - b.voice.startsAt)
-      .slice(0, Math.max(0, sounding.length - POLYPHONY + 1))
+      .slice(0, Math.max(0, sounding.length - most + 1))
       .forEach((p) => p.voice.cut(at))
   }
 

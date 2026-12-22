@@ -1,6 +1,7 @@
 import { FolderOpen, Library, Settings2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { createAndOpen, openFile } from '../../app/actions'
+import { createAndOpen, openFile, projectFileIn } from '../../app/actions'
+import { filesIn, importSamples } from '../../app/importSamples'
 import { repository } from '../../app/services'
 import { demos } from '../../content/demos'
 import { buildProject } from '../../content/recipe'
@@ -38,10 +39,11 @@ export function Dashboard() {
       className="flex min-h-full flex-col"
       onDragOver={(event) => event.dataTransfer.types.includes('Files') && event.preventDefault()}
       onDrop={(event) => {
-        const file = event.dataTransfer.files[0]
-        if (!file) return
+        if (!event.dataTransfer.types.includes('Files')) return
         event.preventDefault()
-        void openFile(file)
+        const project = projectFileIn(event.dataTransfer.files)
+        if (project) void openFile(project)
+        else void importSamples(filesIn(event.dataTransfer))
       }}
     >
       <header className="flex h-16 shrink-0 items-center justify-between px-8 max-sm:px-4">

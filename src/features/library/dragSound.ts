@@ -1,4 +1,5 @@
 import { useState, type DragEvent } from 'react'
+import { filesIn, holdsOther, type Found } from '../../app/importSamples'
 import { findSound, type Sound } from '../../library/catalog'
 
 const TYPE = 'application/x-beatforge-sound'
@@ -9,14 +10,23 @@ export function startSoundDrag(event: DragEvent, sound: Sound): void {
   event.dataTransfer.effectAllowed = 'copy'
 }
 
-/** Makes an element accept sounds from the library. */
-export function useSoundDrop(onDrop: (sound: Sound) => void) {
+type FilesHandler = (files: Promise<readonly Found[]>) => void
+
+/** Makes an element accept audio files from the disk. */
+export const useFileDrop = (onFiles: FilesHandler) => useDrop(null, onFiles)
+/** Makes an element accept sounds from the library, and audio files as well if it can. */
+export const useSoundDrop = (onSound: (sound: Sound) => void, onFiles?: FilesHandler) =>
+  useDrop(onSound, onFiles)
+
+function useDrop(onSound: ((sound: Sound) => void) | null, onFiles?: FilesHandler) {
   const [over, setOver] = useState(false)
+  const accepts = ({ types }: DataTransfer) =>
+    (onSound !== null && types.includes(TYPE)) || (onFiles !== undefined && types.includes('Files'))
   return {
     over,
     handlers: {
       onDragOver(event: DragEvent) {
-        if (!event.dataTransfer.types.includes(TYPE)) return
+        if (!accepts(event.dataTransfer)) return
         event.preventDefault()
         event.stopPropagation()
         event.dataTransfer.dropEffect = 'copy'
@@ -29,10 +39,13 @@ export function useSoundDrop(onDrop: (sound: Sound) => void) {
       onDrop(event: DragEvent) {
         setOver(false)
         const sound = findSound(event.dataTransfer.getData(TYPE))
-        if (!sound) return
+        const isFiles = onFiles && event.dataTransfer.types.includes('Files')
+        // MIDI and project files are for the window, wherever they land.
+        if (!(sound && onSound) && !(isFiles && !holdsOther(event.dataTransfer))) return
         event.preventDefault()
         event.stopPropagation()
-        onDrop(sound)
+        if (sound && onSound) onSound(sound)
+        else onFiles?.(filesIn(event.dataTransfer))
       },
     },
   }

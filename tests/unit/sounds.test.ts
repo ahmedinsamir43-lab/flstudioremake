@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { createInstrument } from '../../src/core/commands'
 import { instrumentSchema } from '../../src/core/schema'
-import { allSounds, findSound, neighbourSound, searchSounds } from '../../src/library/catalog'
+import { factorySounds, findSound, neighbourSound, searchSounds } from '../../src/library/catalog'
 import { midiToHz } from '../../src/library/dsp/tonal'
 import { contourOf } from '../../src/library/peaks'
 import { fundamental, isHeld, render, rendered, SAMPLE_RATE } from './listen'
 
 describe('factory sounds', () => {
   it('has unique ids', () => {
-    expect(new Set(allSounds.map((s) => s.id)).size).toBe(allSounds.length)
+    expect(new Set(factorySounds.map((s) => s.id)).size).toBe(factorySounds.length)
   })
 
   it.each(rendered.map((s) => [`${s.category} / ${s.name}`, s] as const))(
@@ -50,16 +50,16 @@ describe('factory sounds', () => {
   })
 })
 
-describe('synthesizer patches', () => {
-  const patches = allSounds.filter((s) => s.source.kind === 'patch')
+describe('synthesizer and 808 presets', () => {
+  const presets = factorySounds.filter((s) => s.preset)
 
-  it.each(patches.map((s) => [`${s.category} / ${s.name}`, s] as const))(
+  it.each(presets.map((s) => [`${s.category} / ${s.name}`, s] as const))(
     '%s has settings that every knob can show',
     (_label, sound) => {
       const instrument = createInstrument(sound)
-      expect(instrument.type).toBe('synth')
+      expect(instrument.type).toBe(sound.category === '808' ? 'bass808' : 'synth')
       expect(instrumentSchema.safeParse(instrument).error).toBeUndefined()
-      expect(Math.max(...contourOf(sound.patch!))).toBeGreaterThan(0.1)
+      expect(Math.max(...contourOf(sound.preset!))).toBeGreaterThan(0.1)
     },
   )
 })
@@ -68,7 +68,8 @@ describe('library lookup', () => {
   it('matches all words across name, category and character', () => {
     expect(searchSounds('closed hat').every((s) => s.category === 'Hi-hats')).toBe(true)
     expect(searchSounds('closed hat').length).toBe(3)
-    expect(searchSounds('808 dist').map((s) => s.name)).toEqual(['Scorch'])
+    expect(searchSounds('808 dist').map((s) => s.name)).toContain('Scorch')
+    expect(searchSounds('808 dist').every((s) => s.category === '808')).toBe(true)
     expect(searchSounds('zzz')).toEqual([])
   })
 

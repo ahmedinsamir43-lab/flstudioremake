@@ -2,14 +2,18 @@ import type { Pattern, Project } from '../core/schema'
 import { collectNotes } from '../core/sequence'
 import { patternTicks, secondsPerTick } from '../core/timing'
 import { PlaybackGraph } from './graph'
-import { SampleBank, samplesOf } from './sampleBank'
+import { SampleBank, samplesOf, type SampleReader } from './sampleBank'
 
 export interface RenderOptions {
   sampleRate?: number
   loops?: number
   /** Seconds after the last bar for tails to ring out. */
   tail?: number
+  /** Needed if the project uses samples of the user. */
+  read?: SampleReader
 }
+
+const unreadable: SampleReader = (id) => Promise.reject(new Error(`Nobody can read ${id} here`))
 
 /**
  * Renders a pattern faster than real time through the same sequence logic and
@@ -19,7 +23,7 @@ export interface RenderOptions {
 export async function renderPattern(
   project: Project,
   pattern: Pattern,
-  { sampleRate = 44100, loops = 1, tail = 1.5 }: RenderOptions = {},
+  { sampleRate = 44100, loops = 1, tail = 1.5, read = unreadable }: RenderOptions = {},
 ): Promise<AudioBuffer> {
   const ticks = patternTicks(pattern, project.timeSignature) * loops
   const tickSeconds = secondsPerTick(project.bpm)
@@ -28,7 +32,7 @@ export async function renderPattern(
     Math.ceil((ticks * tickSeconds + tail) * sampleRate),
     sampleRate,
   )
-  const bank = new SampleBank(sampleRate, (_id, error) => {
+  const bank = new SampleBank(sampleRate, read, (_id, error) => {
     throw error
   })
   await bank.loadAll(samplesOf(project))

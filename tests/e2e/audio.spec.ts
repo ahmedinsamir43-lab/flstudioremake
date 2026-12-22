@@ -175,8 +175,8 @@ test.describe('held notes', () => {
     settings?: Record<string, unknown>
   }
   /** Renders two bars at 120 BPM, so a step is 125 ms, and measures the level every 25 ms and the pitch. */
-  const listen = (page: Page, held: Held, pitchAt = 0.25) =>
-    page.evaluate(async ({ held, pitchAt }) => {
+  const listen = (page: Page, held: Held, pitchAt = 0.25, longest = 600) =>
+    page.evaluate(async ({ held, pitchAt, longest }) => {
       const load = (path: string) => import(/* @vite-ignore */ path)
       const { renderPattern } = await load('/src/audio/renderOffline.ts')
       const { buildProject } = await load('/src/content/recipe.ts')
@@ -210,9 +210,9 @@ test.describe('held notes', () => {
         return sum / Math.sqrt(a * b)
       }
       let best = 40
-      for (let lag = 40; lag < 600; lag++) if (match(lag) > match(best) + 0.002) best = lag
+      for (let lag = 40; lag < longest; lag++) if (match(lag) > match(best) + 0.002) best = lag
       return { levels, hz: rate / best, first: project.patterns[0].lanes[project.tracks[0].id][0].pitch }
-    }, { held, pitchAt })
+    }, { held, pitchAt, longest })
   const at = (levels: number[], seconds: number) => levels[Math.round(seconds / 0.025)]!
   const hzOf = (pitch: number) => 440 * 2 ** ((pitch - 69) / 12)
 
@@ -267,6 +267,137 @@ test.describe('held notes', () => {
     expect(at(free.levels, 0.5)).toBeGreaterThan(0.05)
     expect(at(held.levels, 0.5)).toBeLessThan(0.001)
   })
+
+  test('an 808 falls onto its note, and slides where two notes touch', async ({ page }) => {
+    const notes: Held['notes'] = [[0, 0, 9, 8], [8, 12, 9, 8]]
+    const settings = { glide: 0.3, drive: 0.1 }
+    const LOW = 1100
+    const start = await listen(page, { sound: 'factory.808.slide', notes, settings }, 0.5, LOW)
+    expect(Math.abs(1200 * Math.log2(start.hz / hzOf(start.first)))).toBeLessThan(25)
+    const middle = await listen(page, { sound: 'factory.808.slide', notes, settings }, 1.1, LOW)
+    const semitones = 12 * Math.log2(middle.hz / hzOf(middle.first))
+    expect(semitones).toBeGreaterThan(2)
+    expect(semitones).toBeLessThan(10)
+    const end = await listen(page, { sound: 'factory.808.slide', notes, settings }, 1.5, LOW)
+    expect(Math.abs(1200 * Math.log2(end.hz / hzOf(end.first + 12)))).toBeLessThan(25)
+    // Alone, a note has nothing to slide from.
+    const alone = await listen(page, { sound: 'factory.808.slide', notes: [notes[1]!], settings }, 1.2, LOW)
+    expect(Math.abs(1200 * Math.log2(alone.hz / hzOf(alone.first)))).toBeLessThan(25)
+  })
+
+  test('drive changes the tone of an 808 and hardly its loudness', async ({ page }) => {
+    const notes: Held['notes'] = [[0, 0, 9, 8]]
+    const clean = await listen(page, { sound: 'factory.808.hammer', notes, settings: { drive: 0 } })
+    const dirty = await listen(page, { sound: 'factory.808.hammer', notes, settings: { drive: 1 } })
+    const ratio = at(dirty.levels, 0.1) / at(clean.levels, 0.1)
+    expect(ratio).toBeGreaterThan(0.7)
+    expect(ratio).toBeLessThan(1.5)
+  })
+
+  test('an 808 rings through its short steps, and ends with them when Hold is on', async ({ page }) => {
+    const notes: Held['notes'] = [[0, 0, 9, 1]]
+    const free = await listen(page, { sound: 'factory.808.hammer', notes })
+    const held = await listen(page, { sound: 'factory.808.hammer', notes, settings: { gate: true } })
+    expect(at(free.levels, 0.6)).toBeGreaterThan(0.05)
+    expect(at(held.levels, 0.6)).toBeLessThan(0.001)
+    // It may have a sustain level, but without a key to hold it dies away all the same.
+    const settings = { envelope: { attack: 0.001, decay: 0.4, sustain: 0.9, release: 0.1 } }
+    expect(at((await listen(page, { sound: 'factory.808.hammer', notes, settings })).levels, 2)).toBeLessThan(0.001)
+  })
+})
+
+test.describe('own samples', () => {
+  /** Half a second of a low note, then half a second of a high one, played through the real graph. */
+  const play = (page: Page, settings: object, note = { pitch: 57, seconds: 2 }) =>
+    page.evaluate(async ({ settings, note }) => {
+      const load = (path: string) => import(/* @vite-ignore */ path)
+      const { renderPattern } = await load('/src/audio/renderOffline.ts')
+      const { encodeWav } = await load('/src/core/wav.ts')
+      const { setOwnSounds } = await load('/src/library/catalog.ts')
+      const { soundOf } = await load('/src/library/ownSounds.ts')
+      const commands = await load('/src/core/commands.ts')
+      const { createNote, putNotes } = await load('/src/core/notes.ts')
+      const { buildProject } = await load('/src/content/recipe.ts')
+      const rate = 44100
+      const wave = Float32Array.from({ length: rate }, (_, i) =>
+        Math.sin((2 * Math.PI * (i < rate / 2 ? 220 : 880) * i) / rate) * 0.5)
+      const file: Uint8Array<ArrayBuffer> = encodeWav([wave], rate, 24)
+      const sound = soundOf({
+        id: 'own.test', name: 'Two tones', category: 'Keys', pack: '', tags: [], license: '',
+        pitched: true, root: 57, key: null, bpm: null, seconds: 1, peaks: [1], addedAt: 0,
+      })
+      setOwnSounds([sound])
+      let project = buildProject({
+        id: 'own', name: 'own', hint: '', bpm: 120, key: { root: 9, scale: 'minor' }, tracks: {},
+        patterns: [{ name: 'p', bars: 2, parts: {} }],
+      })
+      const track = commands.createTrack(sound)
+      Object.assign(track.instrument, { gate: true }, settings)
+      project = commands.addTrack(project, track)
+      const pattern = project.patterns[0].id
+      // At 120 BPM a second has 960 ticks.
+      project = putNotes(project, pattern, track.id, [
+        createNote({ start: 0, duration: note.seconds * 960, velocity: 120, pitch: note.pitch }),
+      ])
+      const read = () => Promise.resolve(file.buffer)
+      const buffer: AudioBuffer = await renderPattern(project, project.patterns[0], { tail: 1, read })
+      const data = buffer.getChannelData(0)
+      /** Loudness and pitch in the tenth of a second after a moment. */
+      const at = (seconds: number) => {
+        const part = data.subarray(Math.round(seconds * rate), Math.round((seconds + 0.1) * rate))
+        let [crossings, sum] = [0, 0]
+        for (let i = 1; i < part.length; i++) {
+          if (part[i - 1]! < 0 !== part[i]! < 0) crossings++
+          sum += part[i]! ** 2
+        }
+        const level = Math.sqrt(sum / part.length)
+        return { level, hz: level > 0.001 ? Math.round(crossings * 5) : 0 }
+      }
+      return { early: at(0.1), late: at(0.7), after: at(1.3), end: at(1.8), over: at(2.4) }
+    }, { settings, note })
+  test.beforeEach(({ page }) => page.goto('/'))
+  const near = (value: number, wanted: number) => {
+    expect(value).toBeGreaterThan(wanted * 0.94)
+    expect(value).toBeLessThan(wanted * 1.06)
+  }
+
+  test('play forwards, backwards and as notes', async ({ page }) => {
+    const plain = await play(page, {})
+    near(plain.early.hz, 220)
+    near(plain.late.hz, 880)
+    expect(plain.after.level).toBeLessThan(0.001)
+    const back = await play(page, { reverse: true })
+    near(back.early.hz, 880)
+    near(back.late.hz, 220)
+    // An octave up, everything takes half the time.
+    const high = await play(page, {}, { pitch: 69, seconds: 2 })
+    near(high.early.hz, 440)
+    expect(high.late.level).toBeLessThan(0.001)
+  })
+
+  test('play only their region, and repeat their loop until the note ends', async ({ page }) => {
+    const cut = await play(page, { region: { start: 0.5, end: 1 } })
+    near(cut.early.hz, 880)
+    expect(cut.late.level).toBeLessThan(0.001)
+    const loop = await play(page, { loop: { start: 0.6, end: 0.9 } })
+    near(loop.early.hz, 220)
+    near(loop.after.hz, 880)
+    near(loop.end.hz, 880)
+    expect(loop.over.level).toBeLessThan(0.001)
+    const back = await play(page, { reverse: true, loop: { start: 0.1, end: 0.4 } })
+    near(back.early.hz, 880)
+    near(back.end.hz, 220)
+  })
+
+  test('follow gain, fades and the envelope', async ({ page }) => {
+    const plain = await play(page, {})
+    const quiet = await play(page, { gainDb: -12 })
+    expect(quiet.early.level / plain.early.level).toBeCloseTo(0.251, 1)
+    const faded = await play(page, { fadeIn: 0.8, fadeOut: 0.1 })
+    expect(faded.early.level).toBeLessThan(plain.early.level * 0.5)
+    const falling = await play(page, { envelope: { attack: 0.001, decay: 0.3, sustain: 0.1, release: 0.05 } })
+    expect(falling.late.level).toBeLessThan(plain.late.level * 0.25)
+  })
 })
 
 test('a beat with rolls and chance sounds the same after a reload', async ({ page }) => {
@@ -279,8 +410,8 @@ test('a beat with rolls and chance sounds the same after a reload', async ({ pag
     return page.evaluate(async (file) => {
       const load = (path: string) => import(/* @vite-ignore */ path)
       const { renderPattern } = await load('/src/audio/renderOffline.ts')
-      const { deserializeProject } = await load('/src/storage/projectFile.ts')
-      const project = deserializeProject(file)
+      const { readProjectFile } = await load('/src/storage/projectFile.ts')
+      const { project } = readProjectFile(file)
       const buffer: AudioBuffer = await renderPattern(project, project.patterns[0], { loops: 4 })
       const data = buffer.getChannelData(0)
       const block = buffer.sampleRate / 200
