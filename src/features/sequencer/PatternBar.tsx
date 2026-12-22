@@ -32,7 +32,8 @@ export function PatternBar({ project, pattern }: { project: Project; pattern: Pa
               onClick={() => selectPattern(item.id)}
               onKeyDown={(event) => event.key === 'Enter' && selectPattern(item.id)}
               className={cx(
-                'flex h-10 max-w-52 shrink-0 items-center gap-2.5 rounded-md pr-3 pl-1.5 transition-colors',
+                // The bar scrolls and would cut off an outline that sits outside.
+                'flex h-10 max-w-52 shrink-0 -outline-offset-2 items-center gap-2.5 rounded-md pr-3 pl-1.5 transition-colors',
                 active ? 'bg-raised text-ink' : 'text-ink-2 hover:bg-raised/60 hover:text-ink',
               )}
             >
