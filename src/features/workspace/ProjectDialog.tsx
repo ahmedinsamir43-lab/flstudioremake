@@ -3,7 +3,7 @@ import type { Project } from '../../core/schema'
 import { edit } from '../../state/projectStore'
 import { inputClass } from '../../ui/controls'
 import { Dialog } from '../../ui/Dialog'
-import { formatDate, KeyFields, SignatureField } from './ProjectFields'
+import { formatDate, ProjectKey, SignatureField } from './ProjectFields'
 
 export function ProjectDialog({ project, onClose }: { project: Project; onClose: () => void }) {
   return (
@@ -22,12 +22,9 @@ export function ProjectDialog({ project, onClose }: { project: Project; onClose:
             }}
           />
         </dd>
-        <dt className="text-ink-2">Key</dt>
+        <dt className="self-start pt-2 text-ink-2">Key</dt>
         <dd>
-          <KeyFields
-            value={project.key}
-            onChange={(key) => edit('key', (p) => updateProject(p, { key }))}
-          />
+          <ProjectKey project={project} />
         </dd>
         <dt className="text-ink-2">Time signature</dt>
         <dd>
@@ -41,9 +38,6 @@ export function ProjectDialog({ project, onClose }: { project: Project; onClose:
         <dt className="text-ink-2">Created</dt>
         <dd className="text-ink">{formatDate(project.createdAt)}</dd>
       </dl>
-      <p className="border-t border-line px-5 py-4 text-sm text-ink-3">
-        The key guides new notes and the pitch lane. Notes that are already there stay as they are
-      </p>
     </Dialog>
   )
 }

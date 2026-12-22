@@ -42,7 +42,7 @@ Der Ordner `dist/` läuft auf jedem Webserver, auch in einem Unterordner. Er bra
 
 ## In einer Minute zum ersten Beat
 
-1. Auf der Startseite links eine Vorlage wählen, **Listen** drücken, dann **Create project**.
+1. Auf der Startseite links eine Vorlage wählen oder mit **Empty** bei null anfangen. Schon dort lassen sich Felder anklicken, Tempo und Tonart ändern und mit **Listen** anhören. **Create project** öffnet genau diesen Beat.
 2. Auf ein Feld klicken setzt einen Schlag. Gedrückt halten und nach oben oder unten ziehen ändert die Anschlagstärke, seitlich ziehen malt weitere Schläge.
 3. Links in der Bibliothek einen Sound anklicken zum Anhören, doppelklicken oder auf eine Spur ziehen zum Benutzen.
 4. Leertaste spielt ab und stoppt.
@@ -65,6 +65,7 @@ Oben auf **Piano roll** wechseln. Bearbeitet wird die Spur, die links in der Wer
 
 - **Schreiben:** Klick setzt eine Note, nach rechts ziehen hält sie länger. Am Ende ziehen ändert die Länge, in der Mitte ziehen verschiebt. Rechtsklick oder Doppelklick löscht. Alt ignoriert das Raster, Umschalt kopiert beim Ziehen.
 - **Mehrere Noten:** mit **Select** oder gehaltener Strg-Taste einen Rahmen ziehen.
+- **Tonart wechseln:** in der Akkordhilfe oder oben rechts neben dem Projektnamen. Das ganze Stück wandert mit, aus Moll wird Dur und umgekehrt, Schlagzeug bleibt gleich. Ohne **Move the notes along** ändert sich nur die Angabe, etwa für eine importierte Melodie, die schon stimmt.
 - **Stay in key** hält neue Noten in der Tonart. Die passenden Tasten sind beschriftet, der Grundton ist hervorgehoben.
 - **Triad** und **Seventh:** Ein Klick setzt gleich einen ganzen Akkord aus der Tonart.
 - **Akkordhilfe** (Notensymbol rechts): Akkord gedrückt halten zum Anhören, doppelklicken zum Schreiben. Markiert ist, was gut auf den letzten Akkord folgt. Darunter stehen fertige Akkordfolgen.

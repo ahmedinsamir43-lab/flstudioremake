@@ -341,6 +341,13 @@ export const categories: readonly CategoryNode[] = allSounds.reduce<CategoryNode
   return nodes
 }, [])
 
+/** Chord samples have their third baked in, so there is one of each for minor and major. */
+const CHORD_TWINS: Record<string, string> = {
+  'factory.stab.minor': 'factory.stab.major',
+  'factory.stab.major': 'factory.stab.minor',
+}
+export const chordTwin = (sound: Sound) => findSound(CHORD_TWINS[sound.id] ?? '')
+
 /** Every word has to match somewhere in name, category, group or character. */
 export function searchSounds(query: string): Sound[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)

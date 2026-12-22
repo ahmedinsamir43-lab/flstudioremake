@@ -25,18 +25,21 @@ export const kitTracks = (tracks: Recipe['tracks']): Recipe['tracks'] =>
 export const emptyRecipe: Recipe = {
   id: 'empty',
   name: 'Empty',
-  hint: 'Seven tracks, no notes',
+  hint: 'Eight tracks. Click the pads to begin',
   bpm: 120,
   key: { root: 9, scale: 'minor' },
-  tracks: kit({
-    kick: 'anvil',
-    snare: 'snare.rivet',
-    clap: 'clap.crew',
-    hat: 'needle',
-    open: 'sizzle',
-    perc: 'perc.skin-high',
-    bass: '808.core',
-  }),
+  tracks: {
+    ...kit({
+      kick: 'anvil',
+      snare: 'snare.rivet',
+      clap: 'clap.crew',
+      hat: 'needle',
+      open: 'sizzle',
+      perc: 'perc.skin-high',
+      bass: '808.core',
+    }),
+    keys: { name: 'Keys', sound: 'factory.synth.hearth', gainDb: -8 },
+  },
   patterns: [{ name: 'Pattern 1', bars: 1, parts: {} }],
 }
 

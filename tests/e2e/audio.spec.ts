@@ -367,6 +367,8 @@ test.describe('live playback', () => {
       await expect(page.locator('[data-position]')).not.toHaveText('1.1.1')
       expect(await starts(page)).toHaveLength(1)
       await page.keyboard.press('Space')
+      // The display follows a frame later. Without this the next round reads the old position.
+      await expect(page.locator('[data-position]')).toHaveText('1.1.1')
     }
     // Pausing in the first beat and going on must not play it a second time.
     await page.keyboard.press('Space')

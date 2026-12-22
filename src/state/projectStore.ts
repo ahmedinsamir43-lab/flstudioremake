@@ -16,6 +16,8 @@ interface ProjectState {
   project: Project | null
   patternId: string | null
   trackId: string | null
+  /** Somebody chose the track. Otherwise it is only the first one. */
+  trackPicked: boolean
   past: readonly HistoryEntry[]
   future: readonly HistoryEntry[]
   /** Edits with the same key, like one drag, collapse into one undo step. */
@@ -27,6 +29,7 @@ export const useProject = create<ProjectState>()(() => ({
   project: null,
   patternId: null,
   trackId: null,
+  trackPicked: false,
   past: [],
   future: [],
   mergeKey: null,
@@ -47,6 +50,7 @@ export function openProject(project: Project, session?: ProjectSession): void {
   setState({
     project,
     ...repair(project, session?.patternId ?? null, session?.trackId ?? null),
+    trackPicked: Boolean(session?.trackId),
     past: [],
     future: [],
     mergeKey: null,
@@ -79,6 +83,28 @@ export function edit(
   })
 }
 
+/**
+ * For choices that people go through one by one, like keys. Every choice starts
+ * from the project before the first one, so they do not pile up, and going back
+ * to the first choice leaves nothing behind. Other edits end the run.
+ */
+export function tryOut(label: string, command: (project: Project) => Project, mergeKey: string): void {
+  const { project, past, patternId, trackId, mergeKey: lastKey } = getState()
+  const start = mergeKey === lastKey ? past.at(-1)?.project : undefined
+  if (!start) return edit(label, command, mergeKey)
+  const next = command(start)
+  if (next === project) return
+  const isBack = next === start
+  setState({
+    project: next,
+    ...repair(next, patternId, trackId),
+    past: isBack ? past.slice(0, -1) : past,
+    future: [],
+    mergeKey: isBack ? null : mergeKey,
+    saveStatus: 'dirty',
+  })
+}
+
 function travel(from: 'past' | 'future', to: 'past' | 'future'): string | null {
   const state = getState()
   const entry = state[from].at(-1)
@@ -103,7 +129,7 @@ export function selectPattern(patternId: string): void {
 }
 
 export function selectTrack(trackId: string): void {
-  setState({ trackId })
+  setState({ trackId, trackPicked: true })
 }
 
 export const setSaveStatus = (saveStatus: SaveStatus) => setState({ saveStatus })

@@ -66,6 +66,12 @@ Positionen sind ganze Zahlen mit 480 Ticks pro Viertel. Swing steht im Projekt u
 
 `src/core/harmony.ts` enthält gewöhnliche Harmonielehre in Tabellen: die Akkorde einer Tonart, wohin ein Akkord meist weitergeht, bekannte Folgen. Es ist keine KI und heißt auch nirgends so. Vorgeschlagen werden nur Dur- und Mollakkorde. Verminderte und übermäßige gehören zur Tonart und stehen in der Liste, klingen ungewollt aber wie ein Fehler. Die Lage eines Akkords wählt `voiceChord` so, dass sich die Töne zum vorigen möglichst wenig bewegen.
 
+### Tonart wechseln
+
+`src/core/changeKey.ts` verschiebt Noten nach ihrer Stufe in der Tonleiter, nicht nur um Halbtöne: Aus der kleinen Terz in Moll wird die große in Dur. Noten außerhalb der alten Tonart hat jemand absichtlich gesetzt, sie wandern nur mit dem Grundton. Akkord-Samples haben ihre Terz fest eingebaut, deshalb tauscht `src/library/songKey.ts` sie gegen ihr Gegenstück.
+
+Beim Ausprobieren rechnet jede Wahl vom Stück vor der ersten aus (`tryOut` in `projectStore.ts`). Sonst würde es mit jeder Tonart weiter nach oben oder unten rutschen, und eine Pentatonik dazwischen würde Noten verschlucken. Das Ganze ist ein Schritt im Verlauf.
+
 ### MIDI-Dateien
 
 Lesen und Schreiben ist eigener Code (`src/core/midi.ts`), etwa 250 Zeilen ohne Abhängigkeit. Der Export schreibt, was man hört: Rolls ausgeschrieben, Swing eingerechnet. Zufall gehört nicht in eine Notendatei, dort stehen alle Noten. Schlagzeug geht auf Kanal 10 mit den üblichen General-MIDI-Tasten, und `src/library/generalMidi.ts` ordnet diese Tasten beim Import wieder Sounds zu.

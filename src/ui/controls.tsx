@@ -70,6 +70,32 @@ export function Select({
   )
 }
 
+interface SwitchProps {
+  label: string
+  hint: string
+  on: boolean
+  onChange: (on: boolean) => void
+}
+
+/** On or off, as a row with its label. */
+export function Switch({ label, hint, on, onChange }: SwitchProps) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      data-hint={hint}
+      onClick={() => onChange(!on)}
+      className="flex h-8 w-full items-center justify-between gap-3 rounded-sm text-left text-sm text-ink-2 transition-colors hover:text-ink"
+    >
+      {label}
+      <span className={cx('flex h-5 w-9 shrink-0 rounded-sm bg-well p-0.5', on && 'justify-end')}>
+        <span className={cx('h-4 w-4 rounded-xs transition-colors', on ? 'bg-accent' : 'bg-pad')} />
+      </span>
+    </button>
+  )
+}
+
 interface FaderProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value'> {
   label: string
   hint?: string

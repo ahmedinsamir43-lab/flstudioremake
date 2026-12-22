@@ -164,6 +164,37 @@ test('chords from the key are clicked, suggested and written as a progression', 
   await isOn(length.getByRole('button', { name: '2' }), true)
 })
 
+test('an empty project opens on a melody, and its notes follow the key', async ({ page }) => {
+  await createProject(page, 'Empty', 'Scratch')
+  await page.getByRole('button', { name: 'Piano roll', exact: true }).click()
+  const track = page.getByRole('combobox', { name: 'Track' })
+  await expect(track.locator('option:checked')).toHaveText('Keys')
+  await page.getByRole('button', { name: 'Chord panel' }).click()
+  await page.getByRole('button', { name: 'Write Am', exact: true }).click()
+  await expect.poll(async () => (await notes(page)).map((n) => n.split(',')[0])).toEqual(['A3', 'C4', 'E4'])
+
+  // Trying out keys does not add up, and one undo takes all of it back.
+  const scale = page.getByRole('combobox', { name: 'Scale' })
+  const root = page.getByRole('combobox', { name: 'Key' })
+  await scale.selectOption({ label: 'major' })
+  await root.selectOption({ label: 'F' })
+  await root.selectOption({ label: 'D' })
+  const pitches = async () => (await notes(page)).map((n) => n.split(',')[0]).sort()
+  expect(await pitches()).toEqual(['A4', 'D4', 'F♯4'])
+  await page.getByRole('button', { name: 'Undo' }).click()
+  expect(await pitches()).toEqual(['A3', 'C4', 'E4'])
+
+  await page.getByRole('switch', { name: 'Move the notes along' }).click()
+  await root.selectOption({ label: 'B' })
+  expect(await pitches()).toEqual(['A3', 'C4', 'E4'])
+
+  // Chords do not end up on a drum.
+  await track.selectOption({ label: 'Kick' })
+  await expect(page.getByRole('button', { name: /^Write / })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Go to Keys' }).click()
+  await expect(track.locator('option:checked')).toHaveText('Keys')
+})
+
 test('staying in key can be switched off, and wrong notes can be repaired', async ({ page }) => {
   await openRoll(page, 'Key')
   await draw(page, [10, 61], [10, 61])

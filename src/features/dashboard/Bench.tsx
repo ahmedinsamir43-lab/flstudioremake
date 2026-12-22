@@ -1,52 +1,49 @@
 import { Play } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { createAndOpen } from '../../app/actions'
+import { createAndOpen, pitchForTrack } from '../../app/actions'
 import { useTransport } from '../../app/hooks'
 import { useKits } from '../../app/kits'
 import { engine } from '../../app/services'
 import { buildProject, type Recipe } from '../../content/recipe'
 import { emptyRecipe, templates } from '../../content/templates'
+import { DEFAULT_VELOCITY, updateProject } from '../../core/commands'
 import { laneGrid } from '../../core/grid'
 import { projectFromKit, type Kit } from '../../core/kits'
-import { BPM_MAX, BPM_MIN, type Project } from '../../core/schema'
+import { BPM_MAX, BPM_MIN, type MusicalKey, type Project } from '../../core/schema'
+import { clearStep, notesAtStep, setStep } from '../../core/steps'
+import { moveToKey } from '../../library/songKey'
 import { Button } from '../../ui/Button'
 import { inputClass } from '../../ui/controls'
 import { cx } from '../../ui/cx'
 import { trackStyle } from '../../ui/force'
 import { NumberField } from '../../ui/NumberField'
-import { gridFor } from '../sequencer/geometry'
+import { gridFor, measureCells, stepAt } from '../sequencer/geometry'
 import { PadRow } from '../sequencer/PadRow'
 import { Playhead, Ruler } from '../sequencer/Sequencer'
 import { usePlayhead } from '../sequencer/usePlayhead'
 import { KeyFields, SignatureField } from '../workspace/ProjectFields'
 
-const CHOICES: readonly Recipe[] = [...templates, emptyRecipe]
+const CHOICES: readonly Recipe[] = [emptyRecipe, ...templates]
 const LABEL_WIDTH = 112
 
 /**
  * New project. The template you pick is not a picture of a beat, it is the
- * beat: you can hear it, change its tempo and key, and then open exactly that.
+ * beat: you can hear it, change its steps, tempo and key, and then open exactly
+ * that.
  */
 export function Bench({ suggestedName }: { suggestedName: string }) {
   const [recipe, setRecipe] = useState<Recipe>(templates[0]!)
   /** A kit of the user instead of a template. It brings tracks but no notes. */
   const [kit, setKit] = useState<Kit | null>(null)
   const kits = useKits((s) => s.kits)
-  const [settings, setSettings] = useState<Partial<Pick<Project, 'bpm' | 'key' | 'timeSignature'>>>({})
+  /** The beat in the key it was last edited in. Trying out keys starts from here. */
+  const [draft, setDraft] = useState<Project>(() => buildProject(templates[0]!))
+  const [key, setKey] = useState<MusicalKey>(draft.key)
   const [name, setName] = useState('')
   const playing = useTransport((s) => s.status) === 'playing'
 
-  const project = useMemo<Project>(() => {
-    if (kit) return { ...projectFromKit(kit), ...settings }
-    const key = settings.key ?? recipe.key
-    const timeSignature = settings.timeSignature ?? recipe.timeSignature
-    const built = buildProject({ ...recipe, key, timeSignature: undefined })
-    return {
-      ...built,
-      bpm: settings.bpm ?? recipe.bpm,
-      timeSignature: timeSignature ?? built.timeSignature,
-    }
-  }, [recipe, kit, settings])
+  const project = useMemo(() => moveToKey(draft, key), [draft, key])
+  const isEmpty = !Object.values(project.patterns[0]!.lanes).some((notes) => notes.length)
 
   // The preview plays through the same engine as everything else.
   useEffect(() => {
@@ -59,7 +56,9 @@ export function Bench({ suggestedName }: { suggestedName: string }) {
   const choose = (next: Recipe, nextKit: Kit | null = null) => {
     setRecipe(next)
     setKit(nextKit)
-    setSettings({})
+    const built = nextKit ? projectFromKit(nextKit) : buildProject(next)
+    setDraft(built)
+    setKey(built.key)
   }
   const create = () => {
     const title = name.trim() || suggestedName
@@ -111,11 +110,11 @@ export function Bench({ suggestedName }: { suggestedName: string }) {
           <div className="flex items-center justify-between gap-4 px-5 pt-4 pb-3">
             <div className="min-w-0">
               <h3 className="font-stamp text-[2rem] leading-8 font-semibold">{kit?.name ?? recipe.name}</h3>
-              <p className="truncate text-sm text-ink-2">{kit ? 'Your kit, no notes' : recipe.hint}</p>
+              <p className="truncate text-sm text-ink-2">{kit ? 'Your kit. Click the pads to begin' : recipe.hint}</p>
             </div>
             <Button
               className="w-24"
-              disabled={recipe === emptyRecipe}
+              disabled={isEmpty && !playing}
               onClick={() => (playing ? engine.stop() : void engine.play())}
             >
               {playing ? (
@@ -126,7 +125,7 @@ export function Bench({ suggestedName }: { suggestedName: string }) {
               {playing ? 'Stop' : 'Listen'}
             </Button>
           </div>
-          <Preview project={project} />
+          <Preview project={project} onChange={setDraft} />
         </div>
       </div>
 
@@ -157,16 +156,16 @@ export function Bench({ suggestedName }: { suggestedName: string }) {
             unit="BPM"
             hint="Drag up or down, or click to type"
             className="h-9 items-center! rounded-md border border-line bg-raised px-3 text-sm"
-            onChange={(bpm) => setSettings((s) => ({ ...s, bpm }))}
+            onChange={(bpm) => setDraft((p) => updateProject(p, { bpm }))}
           />
         </Labelled>
         <Labelled label="Key">
-          <KeyFields value={project.key} onChange={(key) => setSettings((s) => ({ ...s, key }))} />
+          <KeyFields value={key} onChange={setKey} />
         </Labelled>
         <Labelled label="Time">
           <SignatureField
             value={project.timeSignature}
-            onChange={(timeSignature) => setSettings((s) => ({ ...s, timeSignature }))}
+            onChange={(timeSignature) => setDraft((p) => updateProject(p, { timeSignature }))}
           />
         </Labelled>
         <Button type="submit" variant="primary" className="px-5!">
@@ -214,7 +213,13 @@ function Labelled(props: { label: string; className?: string; children: React.Re
   )
 }
 
-function Preview({ project }: { project: Project }) {
+interface PreviewProps {
+  project: Project
+  onChange: (project: Project) => void
+}
+
+/** The first pattern. A click sets a hit or takes it away, everything else waits for the editor. */
+function Preview({ project, onChange }: PreviewProps) {
   const root = useRef<HTMLDivElement>(null)
   usePlayhead(root, project.swing)
   const pattern = project.patterns[0]!
@@ -222,6 +227,15 @@ function Preview({ project }: { project: Project }) {
     () => gridFor(pattern, project.timeSignature, 0, 12),
     [pattern, project.timeSignature],
   )
+  const toggle = (trackId: string, step: number) => {
+    if (notesAtStep(project, pattern.id, trackId, step).length) {
+      onChange(clearStep(project, pattern.id, trackId, step))
+      return
+    }
+    const hit = { pitch: pitchForTrack(project, trackId), velocity: DEFAULT_VELOCITY }
+    onChange(setStep(project, pattern.id, trackId, step, hit))
+    if (engine.getState().status !== 'playing') engine.strike(trackId, hit)
+  }
   return (
     <div className="flex min-h-88 flex-1 overflow-x-auto bg-ground">
       <div
@@ -244,7 +258,13 @@ function Preview({ project }: { project: Project }) {
               >
                 {track.name}
               </span>
-              <div className="h-full min-w-0 flex-1 px-3">
+              <div
+                className="h-full min-w-0 flex-1 cursor-pointer px-3"
+                data-preview={track.name}
+                onClick={(event) =>
+                  toggle(track.id, stepAt(measureCells(event.currentTarget), event.clientX))
+                }
+              >
                 <PadRow
                   grid={grid}
                   lane={laneGrid(pattern, track.id, project.timeSignature)}

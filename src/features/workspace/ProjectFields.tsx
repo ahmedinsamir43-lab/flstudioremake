@@ -1,6 +1,14 @@
+import { chooseKey } from '../../app/keyActions'
 import { noteName, SCALES } from '../../core/music'
-import { SCALE_IDS, type MusicalKey, type ScaleId, type TimeSignature } from '../../core/schema'
-import { Select } from '../../ui/controls'
+import {
+  SCALE_IDS,
+  type MusicalKey,
+  type Project,
+  type ScaleId,
+  type TimeSignature,
+} from '../../core/schema'
+import { setView, useView } from '../../state/viewStore'
+import { Select, Switch } from '../../ui/controls'
 
 const SIGNATURES = ['4/4', '3/4', '5/4', '6/8', '7/8'] as const
 
@@ -32,6 +40,22 @@ export function KeyFields(props: { value: MusicalKey; onChange: (key: MusicalKey
           </option>
         ))}
       </Select>
+    </div>
+  )
+}
+
+/** The key of the open project, and whether its notes come along. */
+export function ProjectKey({ project }: { project: Project }) {
+  const follow = useView((s) => s.notesFollowKey)
+  return (
+    <div className="flex flex-col gap-1.5">
+      <KeyFields value={project.key} onChange={chooseKey} />
+      <Switch
+        label="Move the notes along"
+        hint="On: the whole song changes to the new key. Off: only the label changes, for notes that are right already"
+        on={follow}
+        onChange={(notesFollowKey) => setView({ notesFollowKey })}
+      />
     </div>
   )
 }

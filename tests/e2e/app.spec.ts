@@ -250,15 +250,24 @@ test('tracks are sorted by dragging, duplicated and choked', async ({ page }) =>
   await pad(page, '808', 1).click()
   const name = page.locator('[data-track="808"]').getByText('808', { exact: true })
   await drag(page, name, 0, -5 * 40)
-  expect(await order()).toEqual(['Kick', '808', 'Snare', 'Clap', 'Closed Hi-Hat', 'Open Hi-Hat', 'Percussion'])
+  expect(await order()).toEqual([
+    'Kick',
+    '808',
+    'Snare',
+    'Clap',
+    'Closed Hi-Hat',
+    'Open Hi-Hat',
+    'Percussion',
+    'Keys',
+  ])
   // The whole drag is one step back.
   await page.keyboard.press('Control+z')
-  expect((await order()).at(-1)).toBe('808')
+  expect((await order()).slice(-2)).toEqual(['808', 'Keys'])
 
   await page.locator('[data-track="808"]').hover()
   await page.getByRole('button', { name: 'More for 808' }).click()
   await page.getByRole('menuitem', { name: 'Duplicate track' }).click()
-  expect((await order()).slice(-2)).toEqual(['808', '808 2'])
+  expect((await order()).slice(-3)).toEqual(['808', '808 2', 'Keys'])
   await isOn(pad(page, '808 2', 1), true)
 
   await page.getByRole('combobox', { name: 'Choke group' }).selectOption('A')
@@ -297,4 +306,36 @@ test('a kit keeps sounds for other beats', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Warehouse kit', exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: 'Undo', exact: true }).last().click()
   await expect(page.getByRole('button', { name: 'Warehouse kit', exact: true })).toBeVisible()
+})
+
+test('a new project starts on the start page, in any key', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: /^Empty \d+$/ }).click()
+  await expect(page.getByRole('button', { name: 'Listen' })).toBeDisabled()
+  const kick = page.locator('[data-preview="Kick"]')
+  for (const step of [0, 4, 8]) await kick.locator(`[data-step="${step}"]`).click()
+  await kick.locator('[data-step="4"]').click()
+  await expect(kick.locator('[data-on]')).toHaveCount(2)
+  await page.locator('[data-preview="808"] [data-step="0"]').click()
+  await expect(page.getByRole('button', { name: 'Listen' })).toBeEnabled()
+  await page.getByRole('combobox', { name: 'Key' }).selectOption({ label: 'D' })
+  await page.getByRole('combobox', { name: 'Scale' }).selectOption({ label: 'major' })
+  await expect(kick.locator('[data-on]')).toHaveCount(2)
+  await page.getByRole('textbox', { name: 'Name' }).fill('From scratch')
+  await page.getByRole('button', { name: 'Create project' }).click()
+
+  await isOn(pad(page, 'Kick', 1), true)
+  await isOn(pad(page, 'Kick', 5), false)
+  await isOn(pad(page, 'Kick', 9), true)
+  await expect(page.getByRole('button', { name: 'D major, 4/4' })).toBeVisible()
+  await page.getByRole('button', { name: 'Piano roll', exact: true }).click()
+  const track = page.getByRole('combobox', { name: 'Track' })
+  await expect(track.locator('option:checked')).toHaveText('Keys')
+  await track.selectOption({ label: '808' })
+  await expect(page.locator('#roll-notes li')).toHaveText([/^D2, bar 1, beat 1/])
+
+  await page.getByRole('button', { name: 'File', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'New project' }).click()
+  await expect(page.getByRole('heading', { name: 'New project' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'From scratch', exact: true })).toBeVisible()
 })

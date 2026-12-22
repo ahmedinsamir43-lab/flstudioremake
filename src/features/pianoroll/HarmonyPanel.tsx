@@ -1,8 +1,9 @@
 import { CornerDownLeft } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { pressTrack } from '../../app/playing'
+import { goToMelody } from '../../app/keyActions'
 import { chordCentre, insertChord, insertProgression, moveSelectedIntoKey } from '../../app/rollActions'
-import { DEFAULT_VELOCITY, updateProject } from '../../core/commands'
+import { DEFAULT_VELOCITY } from '../../core/commands'
 import {
   chordsAfter,
   chordsOfKey,
@@ -14,12 +15,12 @@ import {
 import { keyLabel } from '../../core/music'
 import { lastBefore, outsideKey } from '../../core/notes'
 import type { Note, Project, Track } from '../../core/schema'
-import { edit } from '../../state/projectStore'
+import { findMelodyTrack, isPitchedTrack } from '../../library/songKey'
 import { useRoll } from '../../state/rollStore'
 import { Button, IconButton } from '../../ui/Button'
 import { Segmented } from '../../ui/controls'
 import { cx } from '../../ui/cx'
-import { KeyFields } from '../workspace/ProjectFields'
+import { ProjectKey } from '../workspace/ProjectFields'
 import { PanelSection } from '../instrument/PanelSection'
 
 interface Props {
@@ -50,13 +51,29 @@ export function HarmonyPanel({ project, track, notes, end }: Props) {
   const next = degree === -1 ? [] : chordsAfter(degree, key)
   const wrong = outsideKey(notes, key).length
 
+  if (!isPitchedTrack(track)) {
+    const melody = findMelodyTrack(project)
+    return (
+      <>
+        <PanelSection title="Key">
+          <ProjectKey project={project} />
+        </PanelSection>
+        <PanelSection title="Chords">
+          <p className="mb-3 text-sm text-ink-2">
+            {track.name} is a drum and has no key. Chords need a melodic sound
+          </p>
+          <Button className="w-full" onClick={goToMelody}>
+            {melody ? `Go to ${melody.name}` : 'Add a melodic track'}
+          </Button>
+        </PanelSection>
+      </>
+    )
+  }
+
   return (
     <>
       <PanelSection title="Key">
-        <KeyFields
-          value={key}
-          onChange={(value) => edit('key', (p) => updateProject(p, { key: value }))}
-        />
+        <ProjectKey project={project} />
         {wrong > 0 && (
           <Button
             className="mt-2 w-full"

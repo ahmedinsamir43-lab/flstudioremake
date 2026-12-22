@@ -19,6 +19,8 @@ interface ViewState {
   dock: 'sound' | 'chords' | null
   /** The letters of the computer keyboard play notes. */
   typing: boolean
+  /** Another key for the song takes its notes along. */
+  notesFollowKey: boolean
 }
 
 /** Below this width the panel lies on top of the notes (`max-md`), so it waits to be asked for. */
@@ -33,6 +35,7 @@ export const useView = create<ViewState>()(() => ({
   chordSize: 1,
   dock: hasRoomForDock ? 'sound' : null,
   typing: false,
+  notesFollowKey: true,
 }))
 
 export const setView = (patch: Partial<ViewState>) => useView.setState(patch)

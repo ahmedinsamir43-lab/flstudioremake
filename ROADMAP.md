@@ -51,6 +51,7 @@ Ob ein Beat mit Rolls und Zufall nach dem Neuladen gleich klingt, prüft ein eig
 - [x] Editor als zweite Ansicht in `views.ts`, auf Canvas gezeichnet, bearbeitet dieselben Noten
 - [x] Setzen, verschieben, Länge ändern, Mehrfachauswahl, Kopieren, Quantisieren, Zoom, Anschlagstärke, auch ganz ohne Maus
 - [x] Tonart hervorheben, Noten in der Tonart halten, Akkorde setzen, Geisternoten anderer Spuren
+- [x] Tonart wechseln: das ganze Stück wandert mit, auch zwischen Dur und Moll
 - [x] Akkordhilfe: Akkorde der Tonart, Vorschlag für den nächsten, fertige Akkordfolgen
 - [x] Synthesizer: zwei Oszillatoren, Rauschen, Unison, Filter, Hüllkurve, LFO, Glide, 17 Klänge
 - [x] Sampler beachtet auf Wunsch die Notenlänge

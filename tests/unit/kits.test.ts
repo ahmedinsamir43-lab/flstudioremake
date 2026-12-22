@@ -54,7 +54,7 @@ describe('kits', () => {
     const next = applyKit(small, kit, findSound)
     expect(next.tracks.map((t) => t.name).sort()).toEqual(start.tracks.map((t) => t.name).sort())
     const again = applyKit(next, kit, findSound)
-    expect(again.tracks).toHaveLength(7)
+    expect(again.tracks).toHaveLength(start.tracks.length)
   })
 
   it('from templates hold the seven standard tracks', () => {

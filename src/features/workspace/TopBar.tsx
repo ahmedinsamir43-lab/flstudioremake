@@ -2,12 +2,13 @@ import { PanelLeft, Redo2, Settings2, Undo2 } from 'lucide-react'
 import { useRef } from 'react'
 import { duplicateProject, redoEdit, saveNow, saveToFile, undoEdit } from '../../app/actions'
 import { exportPattern, MIDI_TYPES, readMidi } from '../../app/midiFiles'
+import { openView } from '../../app/keyActions'
 import { navigate } from '../../app/route'
 import { updateProject } from '../../core/commands'
 import { keyLabel } from '../../core/music'
 import type { Project } from '../../core/schema'
 import { edit, useProject, type SaveStatus } from '../../state/projectStore'
-import { setView, useView } from '../../state/viewStore'
+import { useView } from '../../state/viewStore'
 import { Button, IconButton } from '../../ui/Button'
 import { cx } from '../../ui/cx'
 import { EditableText } from '../../ui/EditableText'
@@ -70,6 +71,7 @@ function FileControls({ project, onDetails }: Props) {
       </IconButton>
       <Menu
         items={[
+          { label: 'New project', onSelect: () => navigate({ name: 'home' }) },
           { label: 'Save now', shortcut: 'Ctrl S', onSelect: () => void saveNow() },
           { label: 'Save to a file', onSelect: saveToFile },
           {
@@ -133,14 +135,14 @@ function ViewTabs({ project, libraryOpen, onLibrary, onDetails }: Props) {
               aria-current={active ? 'page' : undefined}
               aria-disabled={!item.ready}
               data-hint={item.hint}
-              onClick={() => item.ready && setView({ view: item.id })}
+              onClick={() => item.ready && openView(item.id)}
               className={cx(
                 'relative h-10 px-3 text-sm whitespace-nowrap transition-colors -outline-offset-2',
                 active
                   ? 'font-medium text-ink after:absolute after:inset-x-2.5 after:bottom-0 after:h-[3px] after:rounded-t-xs after:bg-accent'
                   : item.ready
                     ? 'text-ink-2 hover:text-ink'
-                    : 'text-ink-3 opacity-60',
+                    : 'text-ink-3 opacity-60 max-sm:hidden',
               )}
             >
               {item.label}
