@@ -4,7 +4,7 @@ import { clamp } from './timing'
 
 /**
  * Standard MIDI files, written and read without a library. Only what a melody
- * needs: notes, tempo, time signature and track names. Times are in our own
+ * needs: notes, instruments, tempo, time signature and track names. Times are in our own
  * ticks on both sides.
  */
 
@@ -12,6 +12,8 @@ export interface MidiPart {
   name: string
   /** 0 to 15. By convention 9 is the drum kit, with one pitch per drum. */
   channel: number
+  /** Instrument by its General MIDI number, 0 to 127. */
+  program?: number
   notes: NewNote[]
 }
 
@@ -72,9 +74,10 @@ export function encodeMidi({ bpm, timeSignature, parts }: MidiSong): Uint8Array<
     const { beats, unit } = timeSignature
     head.push(meta(0x58, [beats, Math.log2(unit), 24, 8]))
   }
-  const tracks = parts.map(({ name, channel, notes }) =>
+  const tracks = parts.map(({ name, channel, program, notes }) =>
     trackChunk([
       meta(0x03, text(name)),
+      ...(program === undefined ? [] : [{ at: 0, order: 0, bytes: [0xc0 | channel, program] }]),
       ...notes.flatMap(({ start, duration, pitch, velocity }) => {
         const at = Math.round(start)
         const end = Math.max(at + 1, Math.round(start + duration))
@@ -170,6 +173,7 @@ export function decodeMidi(bytes: Uint8Array): MidiSong {
 function readTrack(track: Reader, scale: number, song: MidiSong): void {
   const parts = new Map<number, MidiPart>()
   const open = new Map<number, { start: number; velocity: number }[]>()
+  const programs = new Map<number, number>()
   let name = ''
   let now = 0
   let status = 0
@@ -223,6 +227,9 @@ function readTrack(track: Reader, scale: number, song: MidiSong): void {
       open.set(key, presses)
     } else if (command === 8 || command === 9) {
       close(channel, first & 0x7f)
+    } else if (command === 12 && !parts.has(channel)) {
+      // A part that changes its instrument on the way keeps the one it starts with.
+      programs.set(channel, first & 0x7f)
     }
   }
   // Keys nobody let go of end with the track.
@@ -231,6 +238,8 @@ function readTrack(track: Reader, scale: number, song: MidiSong): void {
   }
   for (const part of parts.values()) {
     part.name = name
+    const program = programs.get(part.channel)
+    if (program !== undefined) part.program = program
     part.notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch)
     song.parts.push(part)
   }

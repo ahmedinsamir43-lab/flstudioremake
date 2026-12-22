@@ -376,7 +376,7 @@ export class AudioEngine {
   strike(trackId: string, hit: HandHit): void {
     const track = this.project && findTrack(this.project, trackId)
     if (!track) return
-    this.whenReady(track, (rig) => {
+    this.whenReady(track, hit.pitch, (rig) => {
       const { pitch, velocity, repeat = 1, duration = 0 } = hit
       const seconds = Math.max((duration / repeat) * secondsPerTick(rig.clock.bpm), TAP)
       const spacing = (duration / repeat) * secondsPerTick(rig.clock.bpm)
@@ -404,7 +404,7 @@ export class AudioEngine {
       if (voice) this.upcomingHits.push({ time, trackId, noteId: '', ...touch, part: 0, seconds: TAP })
       this.keepAwake(2)
     }
-    this.whenReady(track, start)
+    this.whenReady(track, touch.pitch, start)
     const pressedAt = performance.now()
     return {
       strike: this.heardPosition(),
@@ -423,7 +423,7 @@ export class AudioEngine {
    * At once if the track can sound. The very first hit has to wait for the audio
    * system and its sound.
    */
-  private whenReady(track: Track, run: (rig: Rig) => void): void {
+  private whenReady(track: Track, pitch: number, run: (rig: Rig) => void): void {
     const { rig } = this
     if (rig?.ctx.state === 'running' && rig.graph.isReady(track)) {
       run(rig)
@@ -431,7 +431,7 @@ export class AudioEngine {
     }
     void this.unlock().then(async (ok) => {
       if (!ok || !this.rig) return
-      if (track.instrument.type === 'sampler') await this.rig.bank.load(track.instrument.soundId)
+      if (track.instrument.type === 'sampler') await this.rig.bank.loadFor(track.instrument.soundId, pitch)
       if (this.rig.graph.isReady(track)) run(this.rig)
     })
   }
@@ -462,7 +462,8 @@ export class AudioEngine {
 
   async audition(soundId: string): Promise<void> {
     if (!(await this.unlock()) || !this.rig) return
-    if (findSound(soundId)?.source.kind === 'code') await this.rig.bank.load(soundId)
+    const sound = findSound(soundId)
+    if (sound?.source.kind === 'code') await this.rig.bank.loadZoneFor(soundId, sound.rootPitch)
     this.rig.graph.audition(soundId, this.rig.ctx.currentTime)
     this.keepAwake(3)
   }
@@ -471,7 +472,12 @@ export class AudioEngine {
   async auditionRow(soundIds: readonly string[], gap: number): Promise<void> {
     if (!(await this.unlock()) || !this.rig) return
     const { bank, ctx, graph } = this.rig
-    await bank.loadAll(soundIds.filter((id) => findSound(id)?.source.kind === 'code'))
+    await Promise.all(
+      soundIds.map(async (id) => {
+        const sound = findSound(id)
+        if (sound?.source.kind === 'code') await bank.loadZoneFor(id, sound.rootPitch)
+      }),
+    )
     const now = ctx.currentTime
     soundIds.forEach((soundId, i) => graph.audition(soundId, now + i * gap))
     this.keepAwake(3)

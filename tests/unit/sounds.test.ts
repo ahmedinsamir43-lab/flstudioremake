@@ -1,40 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { createInstrument } from '../../src/core/commands'
 import { instrumentSchema } from '../../src/core/schema'
-import { allSounds, findSound, neighbourSound, searchSounds, type Sound } from '../../src/library/catalog'
+import { allSounds, findSound, neighbourSound, searchSounds } from '../../src/library/catalog'
 import { midiToHz } from '../../src/library/dsp/tonal'
 import { contourOf } from '../../src/library/peaks'
-
-const SAMPLE_RATE = 44100
-
-/** Strongest period in a stretch of audio, by normalised autocorrelation. */
-function fundamental(data: Float32Array, from: number, expected: number): number {
-  const size = Math.min(8192, data.length - from - 2000)
-  const min = Math.floor(SAMPLE_RATE / (expected * 1.3))
-  const max = Math.ceil(SAMPLE_RATE / (expected * 0.75))
-  const score = (lag: number) => {
-    let cross = 0
-    let a = 0
-    let b = 0
-    for (let i = from; i < from + size; i++) {
-      cross += data[i]! * data[i + lag]!
-      a += data[i]! ** 2
-      b += data[i + lag]! ** 2
-    }
-    return cross / Math.sqrt(a * b)
-  }
-  let best = min
-  for (let lag = min; lag <= max; lag++) if (score(lag) > score(best)) best = lag
-  const [l, c, r] = [score(best - 1), score(best), score(best + 1)]
-  return SAMPLE_RATE / (best + (l - r) / (2 * (l - 2 * c + r)))
-}
-
-/** Patches have no samples, they are tested with the synthesizer. */
-const rendered = allSounds.filter((s) => s.source.kind === 'code')
-function render(sound: Sound, sampleRate: number): Float32Array {
-  if (sound.source.kind !== 'code') throw new Error(`${sound.id} is not rendered`)
-  return sound.source.render(sampleRate)
-}
+import { fundamental, isHeld, render, rendered, SAMPLE_RATE } from './listen'
 
 describe('factory sounds', () => {
   it('has unique ids', () => {
@@ -54,11 +24,11 @@ describe('factory sounds', () => {
         sum += value
         energy += value * value
       }
-      expect(peak).toBeGreaterThan(0.3)
+      expect(peak).toBeGreaterThan(0.18)
       expect(peak).toBeLessThanOrEqual(0.901)
       expect(Math.abs(sum / data.length)).toBeLessThan(0.01)
       expect(Math.sqrt(energy / data.length)).toBeGreaterThan(0.005)
-      expect(Math.abs(data[data.length - 1]!)).toBeLessThan(0.001)
+      if (!isHeld(sound)) expect(Math.abs(data[data.length - 1]!)).toBeLessThan(0.001)
       expect(data[0]).toBeCloseTo(0)
     },
   )

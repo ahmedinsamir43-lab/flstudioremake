@@ -75,7 +75,7 @@ Beim Ausprobieren rechnet jede Wahl vom Stück vor der ersten aus (`tryOut` in `
 
 ### MIDI-Dateien
 
-Lesen und Schreiben ist eigener Code (`src/core/midi.ts`), etwa 250 Zeilen ohne Abhängigkeit. Der Export schreibt, was man hört: Rolls ausgeschrieben, Swing eingerechnet. Zufall gehört nicht in eine Notendatei, dort stehen alle Noten. Schlagzeug geht auf Kanal 10 mit den üblichen General-MIDI-Tasten, und `src/library/generalMidi.ts` ordnet diese Tasten beim Import wieder Sounds zu.
+Lesen und Schreiben ist eigener Code (`src/core/midi.ts`), etwa 250 Zeilen ohne Abhängigkeit. Der Export schreibt, was man hört: Rolls ausgeschrieben, Swing eingerechnet. Zufall gehört nicht in eine Notendatei, dort stehen alle Noten. Schlagzeug geht auf Kanal 10 mit den üblichen General-MIDI-Tasten, und `src/library/generalMidi.ts` ordnet diese Tasten beim Import wieder Sounds zu. Dieselbe Datei übersetzt die 128 General-MIDI-Instrumente in beide Richtungen: Eine Geigenstimme kommt als Geige herein und geht als Geige hinaus.
 
 Ein Import legt immer neue Patterns an, nie überschreibt er etwas. Was länger ist als 16 Takte, wird in Stücke zu 8 Takten geteilt.
 
@@ -99,7 +99,7 @@ Uhr (Tone.Transport) ── Fenster von je einer 32tel, rund 100 ms im Voraus
 
 Ein Instrument ist eine Funktion, die für eine Note eine `Voice` baut (`src/audio/instruments/`): Ausgang, `release` beim Loslassen, `cut` beim Abschneiden, `update` für Regler, die während des Klangs bewegt werden. Der Graph kennt nur diese Schnittstelle. Ein neues Instrument braucht eine solche Funktion, einen Eintrag im Schema und ein Bedienfeld in `src/features/instrument/`.
 
-- **Sampler:** spielt Sounds am Stück. Mit `gate` endet der Klang mit der Note.
+- **Sampler:** spielt Sounds am Stück. Mit `gate` endet der Klang mit der Note. Ein Sound kann mehrere **Zonen** haben, das sind Aufnahmen in verschiedenen Tonhöhen. `SampleBank.peek` nimmt die nächstgelegene, keine Note wird also weit gestreckt. Gestrichenes und Geblasenes bringt eine nahtlose Schleife mit und hält beliebig lange. Leise Noten sind dumpfer, wie bei einem echten Instrument.
 - **Synthesizer:** zwei Oszillatoren mit bis zu sieben verstimmten Kopien, Rauschen, zwei Filterstufen, Hüllkurve, LFO, Glide. Alles sind native Knoten, deren Verlauf beim Start der Note feststeht. Eine Note ist damit so genau wie ein Sample und klingt im Export gleich.
 - **Wellenformen beginnen versetzt.** Die eingebauten Oszillatoren starten alle bei null, sieben Kopien ergeben dann einen dumpfen Schlag am Notenanfang. Eigene `PeriodicWave`-Tabellen vermeiden das. Sie entstehen, sobald eine Spur geladen ist, denn jede kostet etwa eine Millisekunde.
 - **Klänge des Synthesizers** sind Einstellungen, keine Aufnahmen (`src/library/patches.ts`). Die Spur bekommt eine Kopie davon und ändert nur diese.
@@ -135,7 +135,11 @@ Jede Änderung läuft durch `edit(name, befehl, mergeKey?)`. Der `mergeKey` fass
 
 ## Sound Library
 
-Alle 68 Sounds entstehen aus eigenem Code: 51 berechnete Samples (`src/library/dsp/`) und 17 Synthesizer-Klänge. Es gibt keine fremden Samples und damit keine Lizenzfragen, und der Download bleibt klein. Berechnet wird ein Sound beim ersten Gebrauch, danach liegt er als `AudioBuffer` im Speicher.
+Alle 107 Sounds entstehen aus eigenem Code: 51 berechnete Samples und 39 Instrumente (`src/library/dsp/`) sowie 17 Synthesizer-Klänge. Es gibt keine fremden Samples und damit keine Lizenzfragen, und der Download bleibt klein. Berechnet wird ein Sound beim ersten Gebrauch, danach liegt er als `AudioBuffer` im Speicher.
+
+**Instrumente sind nachgebaut, nicht aufgenommen.** `struck.ts` rechnet Gezupftes und Angeschlagenes aus Eigenschwingungen: Saite mit Steifigkeit, Zupfstelle, Korpus, Verstärker. `held.ts` rechnet Streicher, Bläser, Orgeln und Stimmen aus Wellenform, Anblasgeräusch, Vibrato und Formanten. `src/library/instruments.ts` legt Tonumfang, Zonen und Spielweise fest. Das klingt nach dem Instrument, ersetzt aber keine Studioaufnahme.
+
+**Gerechnet wird in zwei Workern** (`src/audio/renderer.ts`), denn ein Klavier hat 17 Zonen. Die Zone der gespielten Note kommt zuerst, der Rest folgt im Hintergrund. Startet kein Worker, rechnet der Hauptthread.
 
 `SoundPack` trägt ein Lizenzfeld, und `SoundSource` ist als Union angelegt. Eigene Samples und nachgeladene Packs kommen in Phase 4 als weitere Varianten dazu (`stored`, `url`), Katalog und Engine bleiben gleich.
 
@@ -218,7 +222,7 @@ Bewusst weggelassen: Router, UI-Bibliothek, Drag-and-drop-Bibliothek. Die drei B
 
 - Ist dasselbe Projekt in zwei Tabs offen, gewinnt der letzte Speichervorgang.
 - Web MIDI gibt es in Chrome, Edge und Firefox, nicht in Safari. Dort bleibt die Buchstabentastatur. Mit einem echten Keyboard ist die Eingabe noch nicht geprüft.
-- Aus MIDI-Dateien kommen Noten, Namen, Tempo und Taktart. Tempowechsel, Pitch-Bend und Controller gehen verloren.
+- Aus MIDI-Dateien kommen Noten, Namen, Instrumente, Tempo und Taktart. Tempowechsel, Pitch-Bend und Controller gehen verloren.
 - Wechselt ein Regler die Wellenform oder die Zahl der Kopien, hört man das ab der nächsten Note.
 - Tempo und Swing gelten für das ganze Projekt, Tempowechsel gibt es nicht.
 - Kits enthalten nur Verweise auf Sounds der Bibliothek. Eigene Samples in Kits folgen mit dem Import in Phase 4.

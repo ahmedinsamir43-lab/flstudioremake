@@ -14,6 +14,8 @@ import {
   removeNotes,
   resizeNotes,
   shiftNotes,
+  strumNotes,
+  strumOf,
   transposeInKey,
   transposeNotes,
   type NoteClip,
@@ -278,6 +280,27 @@ export function quantizeSelected(): void {
     putNotes(removeNotes(p, pattern.id, track.id, old), pattern.id, track.id, next),
   )
   announce(`Moved ${count(next)} to the grid`)
+}
+
+/** Turns chords into a strum downwards, then upwards, then back into a block. */
+export function strumSelected(): void {
+  const context = rollContext()
+  if (!context) return
+  const chosen = selected(context)
+  const notes = chosen.length ? chosen : context.notes.filter((n) => n.start < context.end)
+  const now = strumOf(notes)
+  if (!now) {
+    announce('There is no chord to strum here')
+    return
+  }
+  const next = now === 'together' ? 'down' : now === 'down' ? 'up' : 'together'
+  const strummed = strumNotes(notes, next)
+  writeNotes('strum', strummed)
+  announce(
+    next === 'together'
+      ? 'Chords play as one again'
+      : `Chords are strummed ${next === 'down' ? 'from the low string' : 'from the high string'}`,
+  )
 }
 
 /** Moves notes that are not in the key to the closest one that is. */

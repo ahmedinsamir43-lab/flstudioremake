@@ -58,6 +58,9 @@ Ob ein Beat mit Rolls und Zufall nach dem Neuladen gleich klingt, prüft ein eig
 - [x] MIDI-Keyboards über Web MIDI und Buchstabentastatur, Aufnahme mit Anschlagstärke und Länge
 - [x] Noten und Akkorde ohne laufenden Beat Schritt für Schritt eintippen, Klavier unter den Noten, Übersicht aller Tasten
 - [x] MIDI-Dateien importieren und exportieren
+- [x] 39 Instrumente: Gitarren, Klaviere, Streicher, Bläser, Mallets, Harfen, Orgeln, Chöre, Bässe
+- [x] Akkorde anschlagen wie auf der Gitarre
+- [x] MIDI-Import und -Export kennen die Instrumente
 - [x] Eigene Farbe je Spur, neue Kopfleiste mit Transport und Ausgang
 - [ ] Test mit einem echten MIDI-Keyboard. Geprüft ist bisher mit nachgestellten MIDI-Nachrichten
 

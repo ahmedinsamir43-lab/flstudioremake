@@ -22,13 +22,14 @@ const PIECE = 8
 /**
  * A pattern the way it sounds: rolls are written out and swing is applied, as a
  * MIDI file knows neither. `drumNoteOf` gives the General MIDI drum of a track,
- * or null for a melody.
+ * or null for a melody, `programOf` the instrument that plays it.
  */
 export function patternToMidi(
   project: Project,
   pattern: Pattern,
   tracks: readonly Track[],
   drumNoteOf: (track: Track) => number | null,
+  programOf?: (track: Track) => number,
 ): MidiSong {
   const end = patternTicks(pattern, project.timeSignature)
   const parts: MidiPart[] = []
@@ -48,7 +49,7 @@ export function patternToMidi(
       if (!drums) parts.push((drums = { name: 'Drums', channel: DRUM_CHANNEL, notes: [] }))
       drums.notes.push(...notes)
     } else {
-      parts.push({ name: track.name, channel, notes })
+      parts.push({ name: track.name, channel, program: programOf?.(track), notes })
       channel = (channel + 1) % 16
       if (channel === DRUM_CHANNEL) channel++
     }

@@ -160,3 +160,48 @@ export function placeFor(clip: NoteClip, lane: readonly Note[]): number {
   while (clip.notes.every((n) => taken.has(`${n.start + start}:${n.pitch}`))) start += clip.length
   return start
 }
+
+// Strumming
+
+/** Notes that start this close together and overlap are one chord, strummed or not. */
+const CHORD_REACH = 90
+/** Ticks from string to string, about 12 ms at 120 BPM. */
+const STRING_GAP = 12
+
+function chordsIn(notes: readonly Note[]): Note[][] {
+  const chords: Note[][] = []
+  for (const note of [...notes].sort((a, b) => a.start - b.start || a.pitch - b.pitch)) {
+    const chord = chords.at(-1)
+    const first = chord?.[0]
+    const belongs =
+      chord && first && note.start - first.start < CHORD_REACH && chord.every((n) => note.start < endOf(n))
+    if (belongs) chord.push(note)
+    else chords.push([note])
+  }
+  return chords
+}
+
+export type Strum = 'down' | 'up' | 'together'
+
+/** How the chords among these notes are played now, or null if there is no chord. */
+export function strumOf(notes: readonly Note[]): Strum | null {
+  const chord = chordsIn(notes).find((c) => c.length > 1)
+  if (!chord) return null
+  const byPitch = [...chord].sort((a, b) => a.pitch - b.pitch)
+  const [low, high] = [byPitch[0]!.start, byPitch.at(-1)!.start]
+  return low === high ? 'together' : low < high ? 'down' : 'up'
+}
+
+/** Plays chords string by string, from the low one down or from the high one up. They still end together. */
+export function strumNotes(notes: readonly Note[], strum: Strum): Note[] {
+  return chordsIn(notes).flatMap((chord) => {
+    if (chord.length < 2) return chord
+    const start = Math.min(...chord.map((n) => n.start))
+    const gap = strum === 'together' ? 0 : Math.min(STRING_GAP, (CHORD_REACH - 1) / (chord.length - 1))
+    const order = [...chord].sort((a, b) => (strum === 'up' ? b.pitch - a.pitch : a.pitch - b.pitch))
+    return order.map((note, i) => {
+      const from = Math.round(start + i * gap)
+      return { ...note, start: from, duration: Math.max(10, endOf(note) - from) }
+    })
+  })
+}

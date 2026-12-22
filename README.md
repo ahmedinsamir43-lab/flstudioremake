@@ -59,6 +59,19 @@ Spuren lassen sich am Namen nach oben und unten ziehen. In der Bibliothek liegen
 
 Die Zeile am unteren Rand erklärt immer das Bedienelement unter dem Mauszeiger.
 
+## Instrumente
+
+In der Bibliothek stehen unter **Instruments** 36 nachgebaute Instrumente, dazu drei Bässe unter **Bass**:
+
+- **Guitars:** Nylon, Steel, Twelve String, Ukulele, Clean Electric, Palm Mute, Crunch, Lead, Power Chord
+- **Piano:** Grand Piano, Felt Piano, Harpsichord
+- **Strings:** Violin, Cello, String Section, Spiccato
+- **Brass** und **Woodwinds:** Trumpet, Muted Trumpet, Trombone, French Horn, Brass Section, Flute, Clarinet, Saxophone, Pan Flute
+- **Mallets, Harps, Organs, Voices:** Marimba, Vibraphone, Kalimba, Steel Pan, Harp, Koto, drei Orgeln, zwei Chöre
+- **Bass:** Picked, Slap, Upright
+
+Streicher, Bläser, Orgeln und Chöre klingen so lange wie die Note. Die Suche findet sie auch über den Charakter, etwa `acoustic` oder `distorted`.
+
 ## Melodien und Akkorde
 
 Oben auf **Piano roll** wechseln. Bearbeitet wird die Spur, die links in der Werkzeugleiste steht.
@@ -68,6 +81,7 @@ Oben auf **Piano roll** wechseln. Bearbeitet wird die Spur, die links in der Wer
 - **Tonart wechseln:** in der Akkordhilfe oder oben rechts neben dem Projektnamen. Das ganze Stück wandert mit, aus Moll wird Dur und umgekehrt, Schlagzeug bleibt gleich. Ohne **Move the notes along** ändert sich nur die Angabe, etwa für eine importierte Melodie, die schon stimmt.
 - **Stay in key** hält neue Noten in der Tonart. Die passenden Tasten sind beschriftet, der Grundton ist hervorgehoben.
 - **Triad** und **Seventh:** Ein Klick setzt gleich einen ganzen Akkord aus der Tonart.
+- **Strum** (Gitarre in der Leiste): Akkorde klingen Saite für Saite statt auf einen Schlag. Der erste Klick schlägt von unten an, der zweite von oben, der dritte macht wieder einen Block daraus. Ohne Auswahl gilt das für alle Akkorde im Pattern.
 - **Akkordhilfe** (Notensymbol rechts): Akkord gedrückt halten zum Anhören, doppelklicken zum Schreiben. Markiert ist, was gut auf den letzten Akkord folgt. Darunter stehen fertige Akkordfolgen.
 - **Klang** (Reglersymbol rechts): beim Synthesizer Oszillatoren, Filter, Hüllkurve, LFO und Unison, beim Sampler Stimmung und Länge. **Hold** lässt ein Sample nur so lange klingen wie die Note.
 - **Anschlagstärke** steht unter den Noten. Quer ziehen zeichnet einen Verlauf.

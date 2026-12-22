@@ -283,7 +283,7 @@ const SoundRow = memo(function SoundRow(props: SoundRowProps) {
         }
         className="flex h-full min-w-0 flex-1 items-center gap-2 text-left text-sm"
       >
-        <span className={cx('truncate', inUse && 'font-semibold')}>{sound.name}</span>
+        <span className={cx('max-w-full shrink-0 truncate', inUse && 'font-semibold')}>{sound.name}</span>
         <span className="truncate text-xs text-ink-3">{sound.character}</span>
       </button>
       <IconButton

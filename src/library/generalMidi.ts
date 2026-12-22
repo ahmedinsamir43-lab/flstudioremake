@@ -51,10 +51,105 @@ export function trackForDrum(tracks: readonly Track[], sound: Sound): Track | un
   )?.track
 }
 
-/** A sound that suits a part, judged by how low it is and whether it plays chords. */
+/** The first program of each run, and the sound for all of them up to the next one. */
+const PROGRAMS: readonly (readonly [first: number, soundId: string])[] = [
+  [0, 'factory.piano.grand'],
+  [4, 'factory.keys.tine'],
+  [6, 'factory.piano.harpsichord'],
+  [7, 'factory.synth.clavis'],
+  [8, 'factory.bell.music-box'],
+  [11, 'factory.mallet.vibraphone'],
+  [12, 'factory.mallet.marimba'],
+  [14, 'factory.bell.struck'],
+  [15, 'factory.harp.koto'],
+  [16, 'factory.organ.drawbar'],
+  [19, 'factory.organ.church'],
+  [21, 'factory.organ.accordion'],
+  [24, 'factory.guitar.nylon'],
+  [25, 'factory.guitar.steel'],
+  [26, 'factory.guitar.clean'],
+  [28, 'factory.guitar.muted'],
+  [29, 'factory.guitar.crunch'],
+  [30, 'factory.guitar.lead'],
+  [31, 'factory.guitar.clean'],
+  [32, 'factory.bass.upright'],
+  [33, 'factory.bass.finger'],
+  [34, 'factory.bass.picked'],
+  [35, 'factory.bass.finger'],
+  [36, 'factory.bass.slap'],
+  [38, 'factory.synth.undertow'],
+  [40, 'factory.strings.violin'],
+  [42, 'factory.strings.cello'],
+  [44, 'factory.strings.section'],
+  [45, 'factory.synth.pizz'],
+  [46, 'factory.harp.concert'],
+  [47, 'factory.strings.section'],
+  [52, 'factory.voice.aah'],
+  [53, 'factory.voice.ooh'],
+  [55, 'factory.brass.section'],
+  [56, 'factory.brass.trumpet'],
+  [57, 'factory.brass.trombone'],
+  [59, 'factory.brass.muted'],
+  [60, 'factory.brass.horn'],
+  [61, 'factory.brass.section'],
+  [64, 'factory.wood.sax'],
+  [68, 'factory.wood.clarinet'],
+  [72, 'factory.wood.flute'],
+  [75, 'factory.wood.pan-flute'],
+  [80, 'factory.synth.arc'],
+  [88, 'factory.synth.slow-heat'],
+  [104, 'factory.harp.koto'],
+  [105, 'factory.guitar.ukulele'],
+  [106, 'factory.harp.koto'],
+  [108, 'factory.mallet.kalimba'],
+  [109, 'factory.organ.accordion'],
+  [110, 'factory.strings.violin'],
+  [111, 'factory.wood.sax'],
+  [112, 'factory.bell.struck'],
+  [114, 'factory.mallet.steel-pan'],
+]
+/** Drums and noises as an instrument of their own. Nothing here comes close. */
+const FIRST_NOISE = 115
+
+const soundOfProgram = (program: number) =>
+  program < FIRST_NOISE
+    ? findSound(PROGRAMS.findLast(([first]) => first <= program)?.[1] ?? '')
+    : undefined
+
+/** Categories without an instrument of their own in the list above. */
+const PROGRAM_OF_CATEGORY: Record<string, number> = {
+  '808': 38,
+  'Sub bass': 38,
+  'Synth bass': 38,
+  Basses: 38,
+  'Electric bass': 33,
+  'Electric piano': 4,
+  Keys: 4,
+  Bells: 14,
+  Plucks: 24,
+  Pads: 89,
+  Leads: 81,
+  Strings: 48,
+  Guitars: 25,
+}
+
+/** The number other programs know the instrument of a track by. */
+export function programOf(track: Track): number {
+  const { soundId } = track.instrument
+  const own = PROGRAMS.find(([, id]) => id === soundId)
+  return own?.[0] ?? PROGRAM_OF_CATEGORY[findSound(soundId)?.category ?? ''] ?? 0
+}
+
+/**
+ * A sound that suits a part: the instrument the file asks for, or else one
+ * judged by how low the part is and whether it plays chords.
+ */
 export function soundForPart(
   notes: readonly { start: number; duration: number; pitch: number }[],
+  program?: number,
 ): Sound {
+  const asked = program === undefined ? undefined : soundOfProgram(program)
+  if (asked) return asked
   const average = notes.reduce((sum, n) => sum + n.pitch, 0) / Math.max(1, notes.length)
   const starts = new Set(notes.map((n) => n.start)).size
   const hasChords = notes.length > starts * 1.4

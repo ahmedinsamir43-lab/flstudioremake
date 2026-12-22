@@ -242,6 +242,23 @@ test.describe('held notes', () => {
     expect(Math.abs(1200 * Math.log2(line.hz / hzOf(line.first + 12)))).toBeLessThan(25)
   })
 
+  test('a bowed note lasts as long as it is drawn, and a guitar chord rings together', async ({ page }) => {
+    const violin = await listen(page, { sound: 'factory.strings.violin', notes: [[0, 0, 9, 28]] })
+    // Longer than the recording, so it has gone round its loop.
+    expect(Math.abs(1200 * Math.log2(violin.hz / hzOf(violin.first)))).toBeLessThan(25)
+    expect(at(violin.levels, 3.4)).toBeGreaterThan(at(violin.levels, 1) * 0.6)
+    expect(at(violin.levels, 4.3)).toBeLessThan(0.001)
+    const strum: Held['notes'] = [[0, 0, 9, 8], [1, 3, 9, 7], [2, 7, 9, 6]]
+    const guitar = await listen(page, { sound: 'factory.guitar.steel', notes: strum })
+    const cut = await listen(page, {
+      sound: 'factory.guitar.steel',
+      notes: strum,
+      settings: { mono: true },
+    })
+    expect(at(guitar.levels, 0.7)).toBeGreaterThan(at(cut.levels, 0.7) * 1.1)
+    expect(at(guitar.levels, 1.9)).toBeLessThan(0.002)
+  })
+
   test('a sample rings out, or stops with the note when Hold is on', async ({ page }) => {
     const notes: Held['notes'] = [[0, 0, 9, 2]]
     const free = await listen(page, { sound: 'factory.808.core', notes, settings: { gate: false } })
@@ -422,8 +439,9 @@ test.describe('live playback', () => {
     await page.keyboard.type('240')
     await page.keyboard.press('Enter')
     await pad(page, 'Kick', 1).click()
+    // Placing a hit previews it, as soon as the audio context is up.
+    await expect.poll(async () => (await starts(page)).length).toBe(1)
     await page.getByRole('button', { name: 'Loop' }).click()
-    await starts(page)
     await page.keyboard.press('Space')
     await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 3000 })

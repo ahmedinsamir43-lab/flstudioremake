@@ -3,25 +3,35 @@ import type { TrackColor } from '../core/schema'
 import * as drums from './dsp/drums'
 import * as fx from './dsp/effects'
 import * as tonal from './dsp/tonal'
+import { factoryInstruments } from './instruments'
 import { factoryPatches } from './patches'
 
 export const GROUPS = {
   drums: 'Drums',
   bass: 'Bass',
+  band: 'Instruments',
   melodic: 'Melodic',
   synth: 'Synthesizer',
   fx: 'FX',
 } as const
 export type GroupId = keyof typeof GROUPS
 
+/** What a recipe gives back: the samples, and the part that repeats if the sound can be held. */
+export interface Rendered {
+  data: Float32Array
+  /** Start and end in samples. */
+  loop?: readonly [number, number]
+}
+
 /**
  * Where the audio of a sound comes from. Drums and one-shots are rendered once
- * from code, patches are played live by the synthesizer. Sample packs and
+ * from code. Instruments have several zones, each rendered at its own pitch, so
+ * no note has to be stretched far. Patches are played live by the synthesizer. Sample packs and
  * imported files (phase 4) add `{ kind: 'url' }` and `{ kind: 'stored' }` here
  * and one branch in the sample bank.
  */
 export type SoundSource =
-  | { kind: 'code'; render: (sampleRate: number) => Float32Array }
+  | { kind: 'code'; zones: readonly number[]; render: (sampleRate: number, root: number) => Rendered }
   | { kind: 'patch' }
 
 export interface Sound extends SoundRef {
@@ -30,6 +40,10 @@ export interface Sound extends SoundRef {
   /** What it sounds like, in a word or two. Also searched. */
   character: string
   source: SoundSource
+  /** Seconds a sample takes to die away once its key goes up. */
+  release?: number
+  /** Soft notes are duller, as on an instrument that is played softly. */
+  dynamic?: boolean
 }
 
 export interface SoundPack {
@@ -42,7 +56,11 @@ export interface SoundPack {
 /** Drums are unpitched, their note always sits on C4. */
 export const DRUM_PITCH = 60
 
-const code = (render: (sr: number) => Float32Array): SoundSource => ({ kind: 'code', render })
+const code = (render: (sr: number) => Float32Array, root = DRUM_PITCH): SoundSource => ({
+  kind: 'code',
+  zones: [root],
+  render: (sr) => ({ data: render(sr) }),
+})
 
 /** Colour of a new track. Drums are warm, basses blue, melodies violet. */
 const COLORS: Record<string, TrackColor> = {
@@ -57,11 +75,20 @@ const COLORS: Record<string, TrackColor> = {
   'Sub bass': 'cobalt',
   'Synth bass': 'cobalt',
   'Electric bass': 'cobalt',
+  'Acoustic bass': 'cobalt',
   Basses: 'cobalt',
   Bells: 'indigo',
   Pads: 'indigo',
   Plucks: 'plum',
   Strings: 'plum',
+  Guitars: 'plum',
+  Harps: 'plum',
+  Brass: 'rust',
+  Voices: 'rust',
+  Woodwinds: 'indigo',
+  Mallets: 'indigo',
+  Piano: 'violet',
+  Organs: 'violet',
   Leads: 'rust',
   'Electric piano': 'violet',
   Keys: 'violet',
@@ -100,7 +127,7 @@ const pitched =
     rootPitch,
     pitched: true,
     color: colorOf(category),
-    source: code((sr) => render(sr, rootPitch)),
+    source: code((sr) => render(sr, rootPitch), rootPitch),
   })
 
 const effect = (
@@ -295,6 +322,17 @@ const factorySounds: Sound[] = [
   ),
   stabs('stab.major', 'Major Seventh', 'bright chord', 57, (sr, root) =>
     tonal.chordStab(sr, root, [0, 4, 7, 11], 0.7, 2600),
+  ),
+
+  ...factoryInstruments.map(
+    ({ id, zones, render, ...entry }): Sound => ({
+      ...entry,
+      id: `factory.${id}`,
+      pitched: true,
+      color: colorOf(entry.category),
+      dynamic: true,
+      source: { kind: 'code', zones, render },
+    }),
   ),
 
   ...factoryPatches.map(

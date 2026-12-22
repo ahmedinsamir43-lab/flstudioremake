@@ -11,7 +11,7 @@ const cache = new Map<string, readonly number[]>()
 export function peaksOf(sound: Sound): readonly number[] {
   const cached = cache.get(sound.id)
   if (cached) return cached
-  const peaks = sound.source.kind === 'code' ? peaksIn(sound.source.render(PREVIEW_RATE)) : contourOf(sound.patch!)
+  const peaks = sound.source.kind === 'code' ? peaksIn(sound.source.render(PREVIEW_RATE, sound.rootPitch).data) : contourOf(sound.patch!)
   const loudest = Math.max(...peaks, 0.01)
   const normalised = peaks.map((p) => p / loudest)
   cache.set(sound.id, normalised)

@@ -507,3 +507,30 @@ test.describe('played by hand', () => {
     expect(await pitches(page)).toEqual(['E4'])
   })
 })
+
+test('a guitar from the library is played, strummed and exported as a guitar', async ({ page }) => {
+  await createProject(page, 'Empty', 'Campfire')
+  await page.getByLabel('Search sounds').fill('steel guitar')
+  await page.getByText('Steel Guitar').dblclick()
+  await page.getByRole('button', { name: 'Piano roll', exact: true }).click()
+  // The track was called Kick, which it is not any more.
+  await expect(page.getByRole('combobox', { name: 'Track' })).toHaveText(/Steel Guitar/)
+  await isOn(page.getByRole('button', { name: 'One voice' }), false)
+  for (const key of ['a', 'd', 'g']) await page.keyboard.down(key)
+  for (const key of ['a', 'd', 'g']) await page.keyboard.up(key)
+  await expect.poll(() => pitches(page)).toEqual(['C4', 'E4', 'G4'])
+
+  const strum = page.getByRole('button', { name: 'Strum' })
+  const starts = async () => (await notes(page)).map((text) => /^(\w+), bar 1, beat ([\d.]+)/.exec(text)!.slice(1, 3))
+  await strum.click()
+  await expect.poll(starts).toEqual([['C4', '1'], ['E4', '1.02'], ['G4', '1.05']]) // prettier-ignore
+  await strum.click()
+  await expect.poll(starts).toEqual([['G4', '1'], ['E4', '1.02'], ['C4', '1.05']]) // prettier-ignore
+
+  await page.getByRole('button', { name: 'File', exact: true }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('menuitem', { name: 'Export the pattern as MIDI' }).click()
+  const { parts } = decodeMidi(await readFile(await (await download).path()))
+  expect(parts).toHaveLength(1)
+  expect(parts[0]).toMatchObject({ name: 'Steel Guitar', program: 25 })
+})

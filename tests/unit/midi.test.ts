@@ -12,7 +12,7 @@ import { createNote, putNotes } from '../../src/core/notes'
 import { parseProject } from '../../src/core/migrations'
 import { updateStep } from '../../src/core/steps'
 import { allSounds, findSound } from '../../src/library/catalog'
-import { drumKeyOf, drumSound, soundForPart, trackForDrum } from '../../src/library/generalMidi'
+import { drumKeyOf, drumSound, programOf, soundForPart, trackForDrum } from '../../src/library/generalMidi'
 import { bass, drumProject, emptyProject } from './helpers'
 
 const SONG: MidiSong = {
@@ -171,6 +171,32 @@ describe('General MIDI drums', () => {
     expect(trackForDrum(tracks, drumSound(42))).toBe(tracks[2])
     expect(trackForDrum(tracks, drumSound(46))).toBe(tracks[1])
     expect(trackForDrum(tracks, drumSound(38))).toBeUndefined()
+  })
+
+  it('brings the instruments along, there and back', () => {
+    const violin = createTrack(findSound('factory.strings.violin')!)
+    expect(programOf(violin)).toBe(40)
+    const file = encodeMidi({
+      bpm: 120,
+      timeSignature: null,
+      parts: [
+        { name: 'Solo', channel: 2, program: 40, notes: [{ start: 0, duration: 10, pitch: 60, velocity: 9 }] },
+      ],
+    })
+    const [part] = decodeMidi(file).parts
+    expect(part).toMatchObject({ channel: 2, program: 40 })
+    expect(soundForPart(part!.notes, part!.program).name).toBe('Violin')
+  })
+
+  it('knows a sound for every program that is an instrument', () => {
+    for (let program = 0; program < 115; program++) {
+      expect(soundForPart([], program).pitched, `${program}`).toBe(true)
+    }
+    expect(soundForPart([], 26).category).toBe('Guitars')
+    expect(soundForPart([], 31).name).toBe('Clean Electric')
+    for (const sound of allSounds.filter((s) => s.pitched)) {
+      expect(programOf(createTrack(sound)), sound.id).toBeLessThan(115)
+    }
   })
 
   it('suggests a bass for low lines and keys for chords', () => {

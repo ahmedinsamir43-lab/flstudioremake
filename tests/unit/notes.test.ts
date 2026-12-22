@@ -13,6 +13,8 @@ import {
   resizeNotes,
   roomFor,
   shiftNotes,
+  strumNotes,
+  strumOf,
   transposeInKey,
   transposeNotes,
 } from '../../src/core/notes'
@@ -157,5 +159,26 @@ describe('names', () => {
     const { project: copied } = duplicateTrack(long, trackId)!
     expect(copied.tracks[1]!.name).toHaveLength(77)
     expect(() => parseProject(copied)).not.toThrow()
+  })
+})
+
+describe('strumming', () => {
+  const chord = [note(0, 48, 480), note(0, 52, 480), note(0, 55, 480)]
+
+  it('spreads a chord from either side and keeps its end', () => {
+    const down = strumNotes(chord, 'down')
+    expect(places(down)).toEqual([[0, 48, 480], [12, 52, 468], [24, 55, 456]]) // prettier-ignore
+    const up = strumNotes(down, 'up')
+    expect(places(up)).toEqual([[0, 55, 480], [12, 52, 468], [24, 48, 456]]) // prettier-ignore
+    expect([chord, down, up].map(strumOf)).toEqual(['together', 'down', 'up'])
+    expect(places(strumNotes(up, 'together')).sort()).toEqual(places(chord).sort())
+  })
+
+  it('leaves melodies alone, and chords that follow each other apart', () => {
+    const melody = [note(0, 60, 60), note(60, 62, 60), note(120, 64, 60)]
+    expect(strumOf(melody)).toBeNull()
+    expect(places(strumNotes(melody, 'down'))).toEqual(places(melody))
+    const two = strumNotes([...chord, ...shiftNotes(chord, 480, 960)], 'down')
+    expect(two.map((n) => n.start)).toEqual([0, 12, 24, 480, 492, 504])
   })
 })

@@ -30,9 +30,18 @@ export interface SoundRef {
   /** Pitched sounds follow the key, drums always play at their root. */
   pitched: boolean
   color: TrackColor
+  /** What kind of sound it is, like Kicks. */
+  category?: string
   /** Set for sounds that are played by the synthesizer instead of a sample. */
   patch?: SynthPatch
+  /**
+   * How a sampler starts out with this sound. Left out, notes ring to their end
+   * and a pitched sound cuts itself off, as an 808 should.
+   */
+  manner?: Pick<SamplerInstrument, 'mono' | 'gate'>
 }
+
+const mannerOf = ({ manner, pitched }: SoundRef) => manner ?? { mono: pitched, gate: false }
 
 export const DEFAULT_VELOCITY = 100
 export const ACCENT_VELOCITY = 127
@@ -110,7 +119,7 @@ export const updateProject = (project: Project, patch: Partial<ProjectSettings>)
 export const createInstrument = (sound: SoundRef): Instrument =>
   sound.patch
     ? { type: 'synth', soundId: sound.id, ...sound.patch }
-    : { type: 'sampler', soundId: sound.id, tune: 0, length: 1, mono: sound.pitched, gate: false }
+    : { type: 'sampler', soundId: sound.id, tune: 0, length: 1, ...mannerOf(sound) }
 
 export function createTrack(sound: SoundRef, name = sound.name): Track {
   return {
@@ -234,6 +243,14 @@ export function flattenPitch(notes: readonly Note[], pitch: number): Note[] {
  * two pitched sounds, and are reset when a drum is involved, because a snare
  * that was an 808 a second ago should not play three octaves down.
  */
+/** Whether a track name only said what the old sound was, like Kick on a track that is a guitar now. */
+function isOutdated(name: string, previous: SoundRef, next: SoundRef): boolean {
+  if (name === previous.name) return true
+  if (!previous.category || previous.category === next.category) return false
+  const plain = name.toLowerCase().replace(/^(closed|open|low|high) /, '')
+  return plain.length > 2 && previous.category.toLowerCase().includes(plain)
+}
+
 export function setTrackSound(
   project: Project,
   trackId: string,
@@ -245,11 +262,11 @@ export function setTrackSound(
   const swapped = mapTrack(project, trackId, (t) => ({
     ...t,
     // A name or a colour that somebody chose stays.
-    name: previous && t.name === previous.name ? next.name : t.name,
+    name: previous && isOutdated(t.name, previous, next) ? next.name : t.name,
     color: previous && t.color === previous.color ? next.color : t.color,
     instrument:
       t.instrument.type === 'sampler' && !next.patch
-        ? { ...t.instrument, soundId: next.id, mono: next.pitched }
+        ? { ...t.instrument, soundId: next.id, ...mannerOf(next) }
         : createInstrument(next),
   }))
   if (next.pitched && previous?.pitched) return swapped

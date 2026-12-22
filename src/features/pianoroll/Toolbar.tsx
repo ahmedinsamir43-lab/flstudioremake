@@ -1,5 +1,6 @@
 import {
   AlignStartVertical,
+  Guitar,
   Keyboard,
   Layers,
   Maximize,
@@ -14,7 +15,7 @@ import {
 } from 'lucide-react'
 import { toggleStrip } from '../../app/keyboard'
 import { toggleMidi, useMidi } from '../../app/midiInput'
-import { quantizeSelected } from '../../app/rollActions'
+import { quantizeSelected, strumSelected } from '../../app/rollActions'
 import { keyLabel } from '../../core/music'
 import type { Note, Project, Track } from '../../core/schema'
 import { findSound } from '../../library/catalog'
@@ -165,6 +166,14 @@ export function Toolbar({ project, track, notes, end }: Props) {
           },
         ]}
       />
+      <IconButton
+        label="Strum"
+        hint="Strum: chords play string by string, like on a guitar. Again turns the direction round, once more ends it"
+        disabled={!pitched || !notes.length}
+        onClick={strumSelected}
+      >
+        <Guitar {...ICON} />
+      </IconButton>
       <IconButton
         label="Other tracks"
         hint="Show the notes of the other tracks faintly in the background"

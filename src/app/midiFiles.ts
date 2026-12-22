@@ -12,7 +12,7 @@ import { importLanes, patternToMidi, type ImportedLane } from '../core/midiSong'
 import type { Project, Track } from '../core/schema'
 import { isAudible } from '../core/sequence'
 import { DRUM_PITCH, type Sound } from '../library/catalog'
-import { drumKeyOf, drumSound, soundForPart, trackForDrum } from '../library/generalMidi'
+import { drumKeyOf, drumSound, programOf, soundForPart, trackForDrum } from '../library/generalMidi'
 import { edit, selectPattern, selectTrack, useProject } from '../state/projectStore'
 import { showToast } from '../state/toastStore'
 import { download, fileName } from '../storage/download'
@@ -60,7 +60,7 @@ export type Destination =
 export const isDrumPart = (part: MidiPart) => part.channel === DRUM_CHANNEL
 
 export const suggestDestination = (part: MidiPart): Destination =>
-  isDrumPart(part) ? { kind: 'drums' } : { kind: 'new', sound: soundForPart(part.notes) }
+  isDrumPart(part) ? { kind: 'drums' } : { kind: 'new', sound: soundForPart(part.notes, part.program) }
 
 /** Spreads a drum part over the tracks of the kit. Drums that are missing get a new track. */
 function drumLanes(project: Project, part: MidiPart): ImportedLane[] {
@@ -128,7 +128,7 @@ export function exportPattern(): void {
   const pattern = project && findPattern(project, patternId)
   if (!pattern) return
   const tracks = project.tracks.filter((track) => isAudible(project, track))
-  const song = patternToMidi(project, pattern, tracks, drumKeyOf)
+  const song = patternToMidi(project, pattern, tracks, drumKeyOf, programOf)
   if (!song.parts.length) {
     showToast('There are no notes to export in this pattern')
     return
@@ -141,6 +141,6 @@ export function exportTrack(trackId: string): void {
   const pattern = project && findPattern(project, patternId)
   const track = project && findTrack(project, trackId)
   if (!pattern || !track) return
-  const song = patternToMidi(project, pattern, [track], drumKeyOf)
+  const song = patternToMidi(project, pattern, [track], drumKeyOf, programOf)
   download(fileName(`${project.name} ${track.name}`, '.mid'), encodeMidi(song), MIDI)
 }

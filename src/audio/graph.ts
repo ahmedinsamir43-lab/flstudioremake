@@ -121,7 +121,7 @@ export class PlaybackGraph {
 
   /** Whether a track can sound right away. Samples have to be loaded first. */
   isReady({ instrument }: Track): boolean {
-    return instrument.type === 'synth' || this.bank.peek(instrument.soundId) !== undefined
+    return instrument.type === 'synth' || this.bank.peek(instrument.soundId, 0) !== undefined
   }
 
   /**
@@ -163,7 +163,7 @@ export class PlaybackGraph {
     if (!sound) return false
     const instrument: Instrument = sound.patch
       ? { type: 'synth', soundId, ...sound.patch }
-      : { type: 'sampler', soundId, tune: 0, length: 1, mono: false, gate: false }
+      : { type: 'sampler', soundId, tune: 0, length: 1, mono: false, gate: sound.manner?.gate ?? false }
     const slow = sound.patch ? sound.patch.envelope.attack * 1.5 : 0
     const touch: Touch = {
       pitch: sound.rootPitch,
@@ -194,10 +194,10 @@ export class PlaybackGraph {
     if (instrument.type === 'synth') {
       voice = playSynth(ctx, instrument, touch, ended, from)
     } else {
-      const buffer = this.bank.peek(instrument.soundId)
+      const zone = this.bank.peek(instrument.soundId, touch.pitch + instrument.tune)
       const sound = findSound(instrument.soundId)
-      if (!buffer || !sound) return null
-      voice = playSample(ctx, buffer, sound.rootPitch, instrument, touch, ended)
+      if (!zone || !sound) return null
+      voice = playSample(ctx, zone, instrument, sound, touch, ended)
     }
     const { chokeKey } = owner
     if (chokeKey) {

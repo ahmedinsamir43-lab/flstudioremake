@@ -10,6 +10,7 @@ import {
   removeTrack,
   setChokeGroup,
   setPatternBars,
+  renameTrack,
   setTrackSound,
 } from '../../src/core/commands'
 import { setDivision, setStep, updateStep } from '../../src/core/steps'
@@ -112,6 +113,17 @@ describe('tracks', () => {
     expect(low.tracks[0]!.instrument).toMatchObject({ soundId: '808', mono: true })
     const back = setTrackSound(low, trackId, drum('snare'), bass())
     expect(back.patterns[0]!.lanes[trackId]![0]!.pitch).toBe(60)
+  })
+
+  it('renames a track whose name only said what the old sound was', () => {
+    const { project, trackId } = drumProject([0])
+    const kick = { ...drum(), category: 'Kicks' }
+    const guitar = { ...bass('Steel Guitar'), category: 'Guitars' }
+    const nameAfter = (name: string, next = guitar) =>
+      setTrackSound(renameTrack(project, trackId, name), trackId, next, kick).tracks[0]!.name
+    expect(nameAfter('Kick')).toBe('Steel Guitar')
+    expect(nameAfter('My boom')).toBe('My boom')
+    expect(nameAfter('Kick', { ...drum('Felt'), category: 'Kicks', pitched: false })).toBe('Kick')
   })
 
   it('keeps a bassline when one 808 replaces another', () => {
