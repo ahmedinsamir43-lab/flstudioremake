@@ -22,10 +22,10 @@ export function TransportBar({ project }: { project: Project }) {
   return (
     <section
       aria-label="Transport"
-      className="flex h-14 min-w-0 items-center justify-center gap-3 max-wide:order-last max-wide:col-span-2 max-wide:border-t max-wide:border-line"
+      className="flex h-14 min-w-0 items-center justify-center gap-3 max-sm:gap-1.5 max-wide:order-last max-wide:col-span-2 max-wide:border-t max-wide:border-line"
     >
       <Controls />
-      <div className="flex h-11 items-center gap-5 rounded-md bg-well px-3.5 max-sm:gap-3 max-sm:px-2.5">
+      <div className="flex h-11 items-center gap-5 rounded-md bg-well px-3.5 max-sm:gap-2.5 max-sm:px-2">
         <Position project={project} />
         <Tempo project={project} />
         <Field label="Swing">
@@ -54,7 +54,7 @@ function Controls() {
   const playing = status === 'playing'
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-1.5 max-sm:gap-0.5">
       <Segmented
         label="Playback mode"
         value="pattern"
@@ -108,7 +108,7 @@ function Aids() {
   const loop = useTransport((s) => s.loop)
   const metronome = useTransport((s) => s.metronome)
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex items-center gap-1 max-sm:gap-0">
       <IconButton
         label="Loop"
         hint={loop ? 'Loop is on (L): the pattern repeats' : 'Loop is off (L): the pattern plays once'}

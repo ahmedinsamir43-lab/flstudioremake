@@ -21,6 +21,9 @@ interface ViewState {
   typing: boolean
 }
 
+/** Below this width the panel lies on top of the notes (`max-md`), so it waits to be asked for. */
+const hasRoomForDock = typeof window === 'undefined' || window.innerWidth >= 768
+
 export const useView = create<ViewState>()(() => ({
   view: 'beat',
   tool: 'draw',
@@ -28,7 +31,7 @@ export const useView = create<ViewState>()(() => ({
   inKey: true,
   ghosts: true,
   chordSize: 1,
-  dock: 'sound',
+  dock: hasRoomForDock ? 'sound' : null,
   typing: false,
 }))
 

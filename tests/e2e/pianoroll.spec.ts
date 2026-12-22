@@ -233,6 +233,22 @@ test('zoom and scroll keep the place under the pointer', async ({ page }) => {
   expect((await notes(page))[0]).toContain('C4, bar 2, beat 1,')
 })
 
+test('on a phone the notes come first and every transport button fits', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await createProject(page, 'Trap', 'Phone')
+  await page.getByRole('button', { name: 'Piano roll', exact: true }).click()
+  await expect(roll(page)).toBeVisible()
+  await expect(page.getByRole('complementary', { name: 'Sound settings' })).toHaveCount(0)
+  for (const button of await page.getByRole('region', { name: 'Transport' }).getByRole('button').all()) {
+    if (!(await button.isVisible())) continue
+    const { x, width } = (await button.boundingBox())!
+    expect(x).toBeGreaterThanOrEqual(0)
+    expect(x + width).toBeLessThanOrEqual(390)
+  }
+  await page.getByRole('button', { name: 'Sound panel' }).click()
+  await expect(page.getByRole('complementary', { name: 'Sound settings' })).toBeVisible()
+})
+
 test('a MIDI file goes out and comes back in', async ({ page }) => {
   await openRoll(page, 'Exchange')
   await draw(page, [10, 57], [BEAT - 10, 57])
