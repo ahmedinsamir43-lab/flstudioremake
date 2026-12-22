@@ -259,17 +259,19 @@ interface Proposal {
 - **Nichts wird geglaubt.** `readProposal` prüft die Form, `applyProposal` führt auf einer Kopie aus und prüft das Ergebnis noch einmal gegen das Projektschema. Erfundene Sounds, Spuren oder Presets werden mit Grund und Nummer des Befehls abgelehnt, und es bleibt nichts Halbes zurück.
 - **Zeiten stehen in Viertelnoten,** 0,25 ist eine Sechzehntel. Das trifft ein Sprachmodell leichter als Ticks und kommt auf denselben Tick zurück. Neues bekommt mit `as` einen Namen, auf den sich spätere Befehle beziehen.
 - **Die Werkzeuge gehen denselben Weg.** `core/tools.ts` enthält Fill, Variation, Humanize und Bassline als reine Funktionen mit festem Würfel: gleiche Zahl, gleiches Ergebnis. Sie antworten mit einem `Proposal`. Die Schnittstelle ist dadurch in Benutzung und nicht nur gedacht.
-- **Der Vorschlag steht direkt im Pattern** (`app/tools.ts`), nicht in einem eigenen Vorschaufenster. Raster, Piano Roll und Wiedergabe zeigen ihn deshalb ohne Sonderfall. `tryOut` hält alle Versuche in einem Schritt des Verlaufs, Verwerfen entfernt auch den. Wer von Hand weiterarbeitet, hat angenommen.
+- **Der Vorschlag steht direkt im Pattern** (`app/tools.ts`), nicht in einem eigenen Vorschaufenster. Raster, Piano Roll und Wiedergabe zeigen ihn deshalb ohne Sonderfall. `present` tauscht den gezeigten Stand beliebig oft aus und hält das in einem Schritt des Verlaufs, Verwerfen entfernt auch den. Wer von Hand weiterarbeitet, hat angenommen.
 
-**Ein Sprachmodell ist nicht angebunden.** `core/assistant.ts` legt fest, wie es ginge:
+### Der Weg zum KI-Chat
 
-```ts
-interface Assistant {
-  answer(request: AssistantRequest, signal?: AbortSignal): Promise<unknown>
-}
-```
+BEATFORGE spricht selbst mit keiner KI. Es schreibt die Aufgabe als Text, der Mensch trägt sie in seinen Chat und bringt die Antwort zurück. Das ist eine bewusste Entscheidung: Jede direkte Anbindung bräuchte einen Schlüssel, würde pro Anfrage abgerechnet, und auf einer Seite aus reinen Dateien ließe sich der Schlüssel nicht verstecken. Über die Zwischenablage kostet es nichts, funktioniert mit jedem Anbieter, und niemand schickt etwas ab, ohne es zu sehen.
 
-Die Anfrage enthält den Wunsch, das Projekt in den Worten der Befehle (`briefOf`), die Sounds der Bibliothek und das JSON-Schema der Antwort. Vier Aufgaben (Beat, Melodie, Drums, Arrangement) erlauben je nur die Befehle, die sie brauchen. `ask` prüft die Antwort und gibt dem Modell bei einem Fehler genau eine zweite Chance, mit der Fehlermeldung. Zu bauen bleiben ein kleiner Server, der den Schlüssel verwahrt und Anfragen begrenzt, eine Klasse mit `answer`, und das Eingabefeld. Anhören, Vergleichen und Behalten gibt es schon.
+- **`describeTask`** (`core/assistant.ts`) baut den Text: Wunsch, Befehle, Regeln für Noten, den Song (`briefOf`), Sounds und Effekte. Die Beschreibung der Befehle druckt `describeCommands` aus den Zod-Schemas, sie kann also nicht veralten. Sie sieht aus wie TypeScript und ist ein Drittel so lang wie das JSON-Schema.
+- **Kurze Noten.** Drums sind Schritte wie `9... ..7.`, Melodien Tupel `[start, length, pitch, velocity]`. Ein kostenloser Chat hat wenig Platz und verzählt sich in langen Listen. Reicht der Platz nicht, bekommt er nur einen Teil der Patterns mit Noten, das offene immer.
+- **Die Antwort steht für sich.** Sie nennt Spuren und Patterns beim Namen und passt auch noch, wenn das Handy den Tab inzwischen geschlossen hat. Namen von vor dem ersten Befehl gelten bis zum Ende. Im Versuch scheiterten drei von vier Antworten daran, dass eine Spur mit dem neuen Sound auch einen neuen Namen bekam.
+- **`readAnswer`** findet das JSON auch zwischen anderem Text und verzeiht Kommas am Ende und runde Anführungszeichen. Alles andere wird abgelehnt. `describeProblem` macht aus allen gefundenen Fehlern eine Antwort für den Chat.
+- **`app/assistant.ts`** zeigt das Ergebnis wie ein Werkzeug direkt im Song und öffnet, was sich geändert hat: das Pattern mit seiner Spur oder das Arrangement.
+
+Ausprobiert ist der Text mit Sprachmodellen, die nichts als ihn zu sehen bekamen. Wer ihn ändert, sollte das wiederholen, Unit-Tests sehen nicht, ob ein Modell ihn versteht.
 
 ## Desktop
 
@@ -298,12 +300,13 @@ Bewusst weggelassen: Router, UI-Bibliothek, Drag-and-drop-Bibliothek. Die drei B
 
 ## Tests
 
-- `tests/unit`: Vorschläge und ihre Fehler, Werkzeuge auf allen Vorlagen und Demos mit vielen Würfen, Export (ZIP, ID3, WAV in Stücken, Stems, Song als MIDI), Arrangement und Song-Wiedergabe, Samples beschreiben, stimmen, schneiden und speichern, WAV schreiben, Noten bearbeiten, Akkorde in allen Tonarten, MIDI lesen und schreiben, Tempo und Swing, Raster, Rolls, Zufall, Quantisieren, Kits, Notensammlung über Loopgrenzen, Befehle, Verlauf, Speichern, Dateiformat, Limiter, alle Sounds und Vorlagen.
+- `tests/unit`: Vorschläge und ihre Fehler, Aufgabe und Antwort des KI-Chats, Werkzeuge auf allen Vorlagen und Demos mit vielen Würfen, Export (ZIP, ID3, WAV in Stücken, Stems, Song als MIDI), Arrangement und Song-Wiedergabe, Samples beschreiben, stimmen, schneiden und speichern, WAV schreiben, Noten bearbeiten, Akkorde in allen Tonarten, MIDI lesen und schreiben, Tempo und Swing, Raster, Rolls, Zufall, Quantisieren, Kits, Notensammlung über Loopgrenzen, Befehle, Verlauf, Speichern, Dateiformat, Limiter, alle Sounds und Vorlagen.
 - `tests/e2e/audio.spec.ts`: rendert echtes Audio und misst die Samples (Raster, Swing, Rolls, Triolen, Tonhöhe, Notenlänge, Glide, Schnitt, Loop, Umkehrung, Pan, Mute, Solo, Choke, Pegel) und beobachtet die laufende Engine.
 - `tests/e2e/effects.spec.ts`: schickt Testtöne durch echte Kanalzüge und misst, was herauskommt: Frequenzgang gegen die gezeichnete Kurve, Kompression in dB, Echos auf das Sample, Nachhallzeit, Laufzeitausgleich, Sends, Gruppen, Solo, Sidechain.
 - `tests/e2e/automation.spec.ts`: misst, dass jeder automatisierbare Regler dort ankommt, wo der Mixer ihn hinstellen würde, dass Fahrten ohne Stufen klingen, und zeichnet Kurven mit der Maus.
 - `tests/e2e/export.spec.ts`: lädt Dateien herunter, liest sie wieder ein und misst: Länge und Anfang auf das Sample, Bittiefe, MP3 gegen WAV, Stems gegen Mix, nahtloser Loop, Abbrechen, leerer Bereich.
 - `tests/e2e/tools.spec.ts`: wirft Fills und Variationen, vergleicht, behält, verwirft und prüft Verlauf und Wiedergabe.
+- `tests/e2e/assistant.spec.ts`: kopiert die Aufgabe, fügt Antworten ein, richtige und falsche, auch nach dem Neuladen und ohne Zugriff auf die Zwischenablage, vergleicht, behält und verwirft.
 - `tests/e2e/mixer.spec.ts`: bedient den Mixer mit Maus und Tastatur und baut Effekte um, während der Beat läuft.
 - `tests/e2e/song.spec.ts`: rendert ganze Songs und prüft, dass jeder Clip auf das Sample genau einsetzt, und beobachtet den laufenden Song samt Loop, Sprung und Mute.
 - `tests/e2e/arrangement.spec.ts`: platziert, zieht, schneidet und gruppiert mit Maus und Tastatur.

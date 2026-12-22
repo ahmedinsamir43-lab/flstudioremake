@@ -5,7 +5,7 @@ import type { Project } from '../core/schema'
 import { runTool, ToolError, type ToolId, type ToolOptions } from '../core/tools'
 import { findSound } from '../library/catalog'
 import { roleOf } from '../library/roles'
-import { edit, selectPattern, selectTrack, tryOut, useProject } from '../state/projectStore'
+import { edit, present, selectPattern, selectTrack, useProject } from '../state/projectStore'
 import { announce } from '../ui/hint'
 
 /**
@@ -22,8 +22,6 @@ export const TOOL_NAMES: Record<ToolId, string> = {
 
 interface Run {
   id: ToolId
-  /** Keeps its changes together in the history, and apart from those of the last run. */
-  key: string
   patternId: string
   trackId: string | null
   seed: number
@@ -53,7 +51,6 @@ export const useTools = create<ToolState>()(() => ({
   },
 }))
 
-let runs = 0
 /** True while the change comes from here. */
 let isOwn = false
 
@@ -61,21 +58,22 @@ let isOwn = false
 function show(run: Run, isBefore: boolean): void {
   isOwn = true
   const wanted = isBefore || !run.result ? run.base : run.result
-  if (useProject.getState().project !== wanted)
-    tryOut(TOOL_NAMES[run.id].toLowerCase(), () => wanted, run.key)
+  if (useProject.getState().project !== wanted) {
+    present(TOOL_NAMES[run.id].toLowerCase(), run.base, wanted)
+  }
   isOwn = false
   useTools.setState({ run: { ...run, isBefore } })
 }
 
 function start(
   id: ToolId,
-  from: Pick<Run, 'key' | 'base' | 'patternId' | 'trackId'>,
+  from: Pick<Run, 'base' | 'patternId' | 'trackId'>,
   seed: number,
 ): void {
-  const { key, base, patternId, trackId } = from
+  const { base, patternId, trackId } = from
   const pattern = findPattern(base, patternId)
   if (!pattern) return
-  const run = { id, key, base, patternId, trackId, seed, isBefore: false }
+  const run = { id, base, patternId, trackId, seed, isBefore: false }
   try {
     const context = { project: base, pattern, trackId, roleOf, findSound, seed }
     const proposal = runTool(id, context, useTools.getState().options[id])
@@ -96,8 +94,7 @@ function start(
 export function openTool(id: ToolId): void {
   discardTool()
   const { project: base, patternId, trackId } = useProject.getState()
-  if (base && patternId)
-    start(id, { key: `tool ${++runs}`, base, patternId, trackId }, Math.floor(Math.random() * 1e6))
+  if (base && patternId) start(id, { base, patternId, trackId }, Math.floor(Math.random() * 1e6))
 }
 
 export function setToolOptions<Id extends ToolId>(id: Id, patch: Partial<ToolOptions[Id]>): void {

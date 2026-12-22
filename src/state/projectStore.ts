@@ -105,6 +105,29 @@ export function tryOut(label: string, command: (project: Project) => Project, me
   })
 }
 
+/**
+ * Shows another state of the song in place of `base`, as one step of the history.
+ * It can be swapped as often as you like, and showing `base` again leaves no step
+ * behind. For suggestions, which are only accepted once somebody has heard them.
+ */
+export function present(
+  label: string,
+  base: Project,
+  shown: Project,
+  selection: { patternId?: string | null; trackId?: string | null } = {},
+): void {
+  const { past, patternId, trackId } = getState()
+  const earlier = past.at(-1)?.project === base ? past.slice(0, -1) : past
+  setState({
+    project: shown,
+    ...repair(shown, selection.patternId ?? patternId, selection.trackId ?? trackId),
+    past: shown === base ? earlier : [...earlier.slice(1 - HISTORY_LIMIT), { project: base, label }],
+    future: [],
+    mergeKey: null,
+    saveStatus: 'dirty',
+  })
+}
+
 function travel(from: 'past' | 'future', to: 'past' | 'future'): string | null {
   const state = getState()
   const entry = state[from].at(-1)

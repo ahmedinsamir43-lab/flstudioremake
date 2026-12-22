@@ -1,16 +1,14 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { demos } from '../../src/content/demos'
 import { buildProject } from '../../src/content/recipe'
-import { emptyRecipe, templates } from '../../src/content/templates'
-import { ask, ASSISTANT_TASKS, briefOf, type Assistant } from '../../src/core/assistant'
+import { emptyRecipe } from '../../src/content/templates'
 import { songTicks } from '../../src/core/song'
 import {
   applyProposal,
   COMMAND_NAMES,
+  describeCommands,
   ProposalError,
-  proposalJsonSchema,
   readProposal,
-  type Proposal,
 } from '../../src/core/proposal'
 import type { Project } from '../../src/core/schema'
 import { findSound } from '../../src/library/catalog'
@@ -70,9 +68,9 @@ describe('a proposal', () => {
     expect(project).toMatchObject({ bpm: 140, key: { root: 5, scale: 'harmonicMinor' } })
     const [hat, low] = project.tracks.slice(-2)
     expect(low!.name).toBe('Sub')
-    const channel = (id: string) => project.mixer.find((c) => c.id === id)!
-    expect(channel(hat!.channelId)).toMatchObject({ gainDb: -8, pan: 0.2 })
-    expect(channel(low!.channelId).effects.map((e) => e.type)).toEqual(['distortion'])
+    expect(hat!.channel).toMatchObject({ gainDb: -8, pan: 0.2 })
+    const strip = project.mixer.find((c) => c.id === low!.channelId)!
+    expect(strip.effects.map((e) => e.type)).toEqual(['distortion'])
     const verse = project.patterns.at(-1)!
     expect(verse).toMatchObject({ name: 'Verse', bars: 2 })
     expect(verse.lanes[hat!.id]).toMatchObject([
@@ -110,6 +108,81 @@ describe('a proposal', () => {
   })
 })
 
+describe('the short forms of notes', () => {
+  const write = (track: string, notes: unknown, more = {}) =>
+    one('writeNotes', { pattern: 'Pattern 1', track, notes, ...more })
+  const lane = (project: Project, name: string) =>
+    project.patterns[0]!.lanes[project.tracks.find((t) => t.name === name)!.id]!
+
+  it('reads steps, and repeats a line that is shorter than the pattern', () => {
+    const longer = apply(empty(), one('setPattern', { pattern: 'Pattern 1', bars: 2 }))
+    const notes = lane(apply(longer, write('Kick', '9... ..5.\n....|....')), 'Kick')
+    expect(notes.map((n) => [n.start / 120, n.velocity])).toEqual([[0, 127], [6, 71], [16, 127], [22, 71]])
+    const part = lane(apply(longer, write('Kick', '1111', { from: 7, to: 8 })), 'Kick')
+    expect(part.map((n) => n.start / 120)).toEqual([28, 29, 30, 31])
+    expect(lane(apply(longer, write('Kick', '-0-.')), 'Kick')).toEqual([])
+  })
+
+  it('reads plain notes, next to those that need more words', () => {
+    const roll = { start: 3, length: 1, pitch: 60, velocity: 90, repeat: 4 }
+    const project = apply(empty(), write('808', [[0, 1.5, 33, 110], roll]))
+    expect(lane(project, '808')).toMatchObject([
+      { start: 0, duration: 720, pitch: 33, velocity: 110, repeat: 1 },
+      { start: 1440, duration: 480, pitch: 60, velocity: 90, repeat: 4 },
+    ])
+  })
+
+  it('says what is wrong with them', () => {
+    expect(failure(empty(), write('Kick', '9..x')).message).toMatch(/"x" is not a step/)
+    expect(failure(empty(), write('Kick', '9...'.repeat(5))).message).toMatch(/20 steps do not fit, there is only room for 16/)
+    expect(failure(empty(), write('808', '9...')).message).toMatch(/need a pitch/)
+    expect(failure(empty(), write('808', [[0, 1, 33]])).message).toMatch(/notes\.0/)
+    expect(failure(empty(), write('808', [[0, 1, 33, 300]])).message).toMatch(/notes\.0\.3.*127/)
+  })
+})
+
+describe('the names in a proposal', () => {
+  it('are those from before the first command, even if the sound and the name change on the way', () => {
+    const project = apply(empty(), {
+      summary: 'x',
+      commands: [
+        { command: 'setTrack', args: { track: 'Keys', sound: 'factory.piano.grand' } },
+        { command: 'setPattern', args: { pattern: 'Pattern 1', name: 'Verse' } },
+        { command: 'writeNotes', args: { pattern: 'Pattern 1', track: 'Keys', notes: [[0, 1, 60, 90]] } },
+        { command: 'setTrack', args: { track: 'Grand Piano', gainDb: -9 } },
+      ],
+    })
+    const piano = project.tracks.find((t) => t.name === 'Grand Piano')!
+    expect(piano).toMatchObject({ instrument: { soundId: 'factory.piano.grand' }, channel: { gainDb: -9 } })
+    expect(project.patterns[0]).toMatchObject({ name: 'Verse', lanes: { [piano.id]: [{ pitch: 60 }] } })
+  })
+
+  it('have to be clear', () => {
+    const project = empty()
+    project.tracks[1]!.name = 'Kick'
+    const args = (track: string) => one('setTrack', { track, gainDb: -9 })
+    expect(failure(project, args('Kick')).message).toMatch(/more than one track "Kick", use its id/)
+    expect(apply(project, args(project.tracks[1]!.id)).tracks[1]!.channel.gainDb).toBe(-9)
+  })
+})
+
+describe('the description of the commands', () => {
+  const text = describeCommands()
+
+  it('has every command in it, and what its values may be', () => {
+    for (const name of COMMAND_NAMES) expect(text).toMatch(new RegExp(`^${name} \\{`, 'm'))
+    expect(text).toContain('bpm?: number 40 to 240')
+    expect(text).toContain('as: string /* a new name that later commands can use for it */')
+    expect(text).toContain('[number 0 to 192 /* start */, number more than 0 to 192 /* length */')
+    // Every kind of schema is known to it.
+    expect(text).not.toMatch(/undefined|null|\[object/)
+  })
+
+  it('keeps to itself what is only for our own tools', () => {
+    expect(text).not.toContain('was')
+  })
+})
+
 describe('a proposal that is wrong', () => {
   const project = nightShift()
   const [pattern, bell] = [project.patterns[0]!.id, project.tracks.find((t) => t.name === 'Bell')!.id]
@@ -133,6 +206,21 @@ describe('a proposal that is wrong', () => {
     expect(error.command).toBe(command)
   })
 
+  it('says everything that is wrong at once', () => {
+    const { message, problems } = failure(project, {
+      summary: 'x',
+      commands: [
+        { command: 'setProject', args: { bpm: 900 } },
+        { command: 'addTrack', args: { as: 'a' } },
+        { command: 'writeNotes', args: { pattern, track: bell, notes: [{ ...note, velocity: 0 }] } },
+      ],
+    })
+    expect(message).toMatch(/^args\.bpm: /)
+    expect(problems).toHaveLength(3)
+    expect(problems[1]).toMatch(/^Command 2, args\.sound: /)
+    expect(problems[2]).toMatch(/^Command 3, args\.notes\.0\.velocity: /)
+  })
+
   it('names the command, and changes nothing of what came before it', () => {
     const copy = structuredClone(project)
     const commands = [
@@ -144,76 +232,4 @@ describe('a proposal that is wrong', () => {
     expect(error).toMatchObject({ command: 2, message: 'The name "x" is taken' })
     expect(project).toEqual(copy)
   })
-})
-
-describe('what an assistant is told', () => {
-  it('is a song that can be sent back note for note', () => {
-    for (const recipe of [...templates, ...demos]) {
-      const project = buildProject(recipe)
-      const brief = briefOf(project, findSound)
-      expect(JSON.parse(JSON.stringify(brief))).toEqual(brief)
-      const commands: Proposal['commands'] = brief.patterns.flatMap(({ id, notes }) =>
-        Object.entries(notes).map(([track, lane]) => ({
-          command: 'writeNotes' as const,
-          args: { pattern: id, track, notes: lane },
-        })),
-      )
-      if (!commands.length) continue
-      const again = apply(project, { summary: 'The same', commands })
-      expect(briefOf(again, findSound)).toEqual(brief)
-    }
-  })
-
-  it('knows the arrangement in bars', () => {
-    const { song, sections } = briefOf(nightShift(), findSound)
-    expect(song[0]).toMatchObject({ row: 1, bar: 1 })
-    expect(sections[0]).toEqual({ name: 'Intro', bar: 1, bars: 4 })
-  })
-
-  it('comes with a schema of the answer that has every command in it', () => {
-    const schema = JSON.stringify(proposalJsonSchema())
-    for (const name of COMMAND_NAMES) expect(schema).toContain(`"const":"${name}"`)
-    expect(schema).toContain('Quarter notes after the start of the pattern')
-    const drums = JSON.stringify(proposalJsonSchema(ASSISTANT_TASKS.drums.commands))
-    expect(drums).not.toContain('"const":"setProject"')
-  })
-})
-
-describe('asking', () => {
-  const says = (...answers: unknown[]) => {
-    const answer = vi.fn<Assistant['answer']>()
-    for (const one of answers) answer.mockResolvedValueOnce(one)
-    return { answer }
-  }
-
-  it('hands over the wish and the song, and returns what the song would be', async () => {
-    const assistant = says(beatWithoutSong())
-    const project = empty()
-    const { proposal, project: next } = await ask(assistant, project, { task: 'beat', wish: 'Dark trap' }, findSound)
-    expect(proposal.summary).toBe(beat.summary)
-    expect(next.bpm).toBe(140)
-    expect(project.bpm).not.toBe(140)
-    expect(assistant.answer.mock.calls[0]![0]).toMatchObject({ wish: 'Dark trap', project: { bpm: project.bpm } })
-  })
-
-  it('gives one chance to correct a mistake, and says what it was', async () => {
-    const wrong = one('addTrack', { as: 'a', sound: 'nope' })
-    const assistant = says(wrong, beatWithoutSong())
-    await ask(assistant, empty(), { task: 'beat', wish: 'x' }, findSound)
-    expect(assistant.answer.mock.calls[1]![0].correction).toEqual({
-      answer: wrong,
-      problem: 'Command 1: There is no sound "nope"',
-    })
-    await expect(ask(says(wrong, wrong), empty(), { task: 'beat', wish: 'x' }, findSound)).rejects.toThrow(ProposalError)
-  })
-
-  it('does not let a drummer change the tempo', async () => {
-    const answer = one('setProject', { bpm: 90 })
-    await expect(ask(says(answer, answer), empty(), { task: 'drums', wish: 'x' }, findSound)).rejects.toThrow(ProposalError)
-  })
-
-  function beatWithoutSong() {
-    const wanted: readonly string[] = ASSISTANT_TASKS.beat.commands
-    return { ...beat, commands: beat.commands.filter((c) => wanted.includes(c.command)) }
-  }
 })

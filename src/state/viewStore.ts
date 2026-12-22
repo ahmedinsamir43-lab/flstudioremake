@@ -23,6 +23,8 @@ interface ViewState {
   shortcuts: boolean
   /** The export dialog is open. */
   exporting: boolean
+  /** The dialog that talks to an AI chat is open. */
+  asking: boolean
   /** Another key for the song takes its notes along. */
   notesFollowKey: boolean
 }
@@ -41,6 +43,7 @@ export const useView = create<ViewState>()(() => ({
   dock: hasRoomForDock ? 'sound' : null,
   shortcuts: false,
   exporting: false,
+  asking: false,
   notesFollowKey: true,
 }))
 

@@ -135,6 +135,20 @@ Das Ergebnis steht sofort im Pattern und ist zu hören, am besten bei laufendem 
 
 Dahinter stecken feste Regeln und ein Würfel, keine künstliche Intelligenz.
 
+## Eine KI fragen, ohne Kosten
+
+Oben rechts auf **Ask an AI**. BEATFORGE arbeitet mit dem KI-Chat zusammen, den du ohnehin benutzt, zum Beispiel Claude, ChatGPT oder Gemini. Ein kostenloses Konto genügt. Es gibt keinen Schlüssel und keine Rechnung.
+
+1. Aufschreiben, was du willst, auf Deutsch oder in jeder anderen Sprache, und **Copy the task** drücken. Kopiert wird dein Wunsch zusammen mit dem Song, den Sounds und der Erklärung, wie die Antwort aussehen muss.
+2. Den Text in den Chat einfügen und abschicken.
+3. Die ganze Antwort kopieren und in BEATFORGE **Paste the answer** drücken.
+
+Aus der Antwort werden echte Noten, Spuren, Patterns und Abschnitte. Sie stehen sofort im Song und sind zu hören. Oben erscheint **Suggestion** mit **Before** zum Vergleichen, **Discard** und **Keep**. Alles lässt sich danach bearbeiten wie selbst geschrieben. Spuren und Patterns löschen kann die KI nicht. Was sie ersetzt, holt Rückgängig wieder zurück.
+
+Versteht BEATFORGE eine Antwort nicht, ändert sich nichts. **Copy a reply** kopiert dann einen Text für denselben Chat, der sagt, was falsch war.
+
+Der Chat bekommt genau den Text, den du einfügst: Namen, Noten und Einstellungen des Projekts, aber keine Aufnahmen. BEATFORGE selbst schickt nichts ab. Wie gut das Ergebnis klingt, hängt vom Chat ab. Bei sehr langen Songs bekommt er die Noten des offenen Patterns und so viele weitere, wie in einen kostenlosen Chat passen.
+
 ## Exportieren
 
 Oben rechts auf **Export** klicken oder `Strg E` drücken. Der Fortschritt ist zu sehen, abbrechen geht jederzeit. Danach zeigt das Fenster die Wellenform und den höchsten Pegel.

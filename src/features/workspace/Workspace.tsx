@@ -7,6 +7,8 @@ import { useProject } from '../../state/projectStore'
 import { updateSettings, useSettings } from '../../state/settingsStore'
 import { setView, useView } from '../../state/viewStore'
 import { ContextMenu } from '../../ui/ContextMenu'
+import { AssistantDialog } from '../assistant/AssistantDialog'
+import { SuggestionBar } from '../assistant/SuggestionBar'
 import { ExportDialog } from '../export/ExportDialog'
 import { LibraryPanel } from '../library/LibraryPanel'
 import { SettingsDialog } from '../settings/SettingsDialog'
@@ -27,6 +29,7 @@ export function Workspace() {
   const view = useView((s) => s.view)
   const shortcuts = useView((s) => s.shortcuts)
   const exporting = useView((s) => s.exporting)
+  const asking = useView((s) => s.asking)
   const [dialog, setDialog] = useState<'details' | 'settings' | null>(null)
   const midi = usePendingMidi((s) => s.file)
   useEffect(() => followView(view), [view])
@@ -58,6 +61,7 @@ export function Workspace() {
         onDetails={() => setDialog('details')}
         onSettings={() => setDialog('settings')}
       />
+      <SuggestionBar />
       <div className="relative flex min-h-0 flex-1">
         {libraryOpen && (
           <aside
@@ -74,6 +78,7 @@ export function Workspace() {
       {dialog === 'details' && <ProjectDialog project={project} onClose={() => setDialog(null)} />}
       {midi && <MidiImportDialog file={midi} project={project} />}
       {exporting && <ExportDialog project={project} onClose={() => setView({ exporting: false })} />}
+      {asking && <AssistantDialog onClose={() => setView({ asking: false })} />}
       {shortcuts && <ShortcutsDialog onClose={() => setView({ shortcuts: false })} />}
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
     </div>

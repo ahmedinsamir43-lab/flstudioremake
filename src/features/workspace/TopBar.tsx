@@ -1,5 +1,6 @@
-import { FileDown, PanelLeft, Redo2, Settings2, Undo2 } from 'lucide-react'
+import { FileDown, MessageSquareText, PanelLeft, Redo2, Settings2, Undo2 } from 'lucide-react'
 import { useRef } from 'react'
+import { openAssistant } from '../../app/assistant'
 import { duplicateProject, redoEdit, saveNow, saveToFile, undoEdit } from '../../app/actions'
 import { pickSamples } from '../../app/importSamples'
 import { exportPattern, MIDI_TYPES, readMidi } from '../../app/midiFiles'
@@ -155,11 +156,11 @@ function ViewTabs({ project, libraryOpen, onLibrary, onDetails }: Props) {
           )
         })}
       </nav>
-      <div className="ml-auto flex min-w-0 items-center gap-1 pl-4">
+      <div className="ml-auto flex min-w-0 items-center gap-1 pl-4 max-sm:shrink-0 max-sm:gap-0 max-sm:pl-1">
         <EditableText
           value={project.name}
           label="Project name"
-          className="max-w-72 text-sm font-medium"
+          className="max-w-72 text-sm font-medium max-sm:hidden"
           onCommit={(name) => edit('project name', (p) => updateProject(p, { name }))}
         />
         <Button
@@ -172,7 +173,7 @@ function ViewTabs({ project, libraryOpen, onLibrary, onDetails }: Props) {
         </Button>
         <span
           className={cx(
-            'w-16 shrink-0 pr-1 text-right text-sm',
+            'w-16 shrink-0 pr-1 text-right text-sm max-sm:w-12',
             saveStatus === 'failed' ? 'text-record' : 'text-ink-3',
           )}
           data-save-status={saveStatus}
@@ -180,6 +181,16 @@ function ViewTabs({ project, libraryOpen, onLibrary, onDetails }: Props) {
         >
           {SAVE_LABEL[saveStatus]}
         </span>
+        <Button
+          variant="quiet"
+          aria-label="Ask an AI"
+          className="h-8! shrink-0 px-2!"
+          data-hint="Let the AI chat you already use write notes for this song. No key and no extra cost"
+          onClick={openAssistant}
+        >
+          <MessageSquareText size={16} strokeWidth={1.75} />
+          <span className="max-md:hidden">Ask an AI</span>
+        </Button>
         <Button
           variant="quiet"
           aria-label="Export"
