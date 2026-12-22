@@ -30,6 +30,8 @@ export function songTicks(project: Project): number {
   return end === 0 ? 0 : Math.max(1, Math.ceil(end / bar - 1 / 32)) * bar
 }
 
+export const isSongEmpty = (project: Project) => songTicks(project) === 0
+
 /** What repeats while the loop is on. Null if there is nothing to play. */
 export function songCycle(project: Project): { start: number; end: number } | null {
   if (project.arrangement.loop) return project.arrangement.loop

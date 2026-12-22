@@ -1,4 +1,4 @@
-import { PanelLeft, Redo2, Settings2, Undo2 } from 'lucide-react'
+import { FileDown, PanelLeft, Redo2, Settings2, Undo2 } from 'lucide-react'
 import { useRef } from 'react'
 import { duplicateProject, redoEdit, saveNow, saveToFile, undoEdit } from '../../app/actions'
 import { pickSamples } from '../../app/importSamples'
@@ -84,6 +84,7 @@ function FileControls({ project, onDetails }: Props) {
           { label: 'Import samples', onSelect: () => pickSamples({ kind: 'tracks' }) },
           { label: 'Import a MIDI file', onSelect: () => picker.current?.click() },
           { label: 'Export the pattern as MIDI', onSelect: exportPattern },
+          { label: 'Export', shortcut: 'Ctrl E', onSelect: () => setView({ exporting: true }) },
           {
             label: 'Keyboard shortcuts',
             shortcut: '?',
@@ -179,6 +180,16 @@ function ViewTabs({ project, libraryOpen, onLibrary, onDetails }: Props) {
         >
           {SAVE_LABEL[saveStatus]}
         </span>
+        <Button
+          variant="quiet"
+          aria-label="Export"
+          className="h-8! shrink-0 px-2!"
+          data-hint="Make a file out of it: WAV, MP3, MIDI, or every channel on its own"
+          onClick={() => setView({ exporting: true })}
+        >
+          <FileDown size={16} strokeWidth={1.75} />
+          <span className="max-md:hidden">Export</span>
+        </Button>
       </div>
     </div>
   )

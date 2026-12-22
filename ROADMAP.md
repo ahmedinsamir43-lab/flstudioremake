@@ -10,7 +10,7 @@ Jede Phase endet mit einer App, die startet, getestet ist und sich benutzen läs
 | 4 | Sound Library mit eigenen Samples, Sample-Editor, 808 | **fertig** |
 | 5 | Arrangement und Song-Modus | **fertig** |
 | 6 | Mixer, Effekte, Automation | **fertig** |
-| 7 | Export: WAV, MP3, MIDI, Stems | geplant |
+| 7 | Export: WAV, MP3, MIDI, Stems | **fertig** |
 | 8 | Assistent | geplant |
 
 ## Phase 1: Fundament (fertig)
@@ -89,7 +89,7 @@ Ob ein Beat mit Rolls und Zufall nach dem Neuladen gleich klingt, prüft ein eig
 
 Automation ist nach Phase 6 gewandert, denn die meisten Regler, die sie fährt, sind erst mit den Effekten entstanden.
 
-## Phase 6: Mixer
+## Phase 6: Mixer (fertig)
 
 - [x] Mixeransicht mit Kanälen, Gruppen und Rückwegen: Fader, Panorama, Mute, Solo, Pegel, Sends, Ausgang
 - [x] Effekte: Equalizer, Kompressor, Reverb, Delay, Chorus, Distortion, Filter, Limiter, Stereobreite
@@ -100,13 +100,15 @@ Automation ist nach Phase 6 gewandert, denn die meisten Regler, die sie fährt, 
 - [x] Laufzeitausgleich, damit Effekte mit Vorausschau nichts verschieben
 - [x] Automation als Clips für Lautstärke, Panorama, Sends und jeden stufenlosen Effektregler
 
-## Phase 7: Export
+## Phase 7: Export (fertig)
 
-- [ ] WAV in 16, 24 und 32 Bit über das vorhandene Offline-Rendering
-- [ ] Stems, ein File pro Spur
-- [ ] MIDI-Export des ganzen Songs. Patterns und einzelne Spuren gehen schon
-- [ ] MP3 über einen Encoder in WebAssembly. Lizenz vorher prüfen
-- [ ] Tests, die exportierte Dateien wieder einlesen und vergleichen
+- [x] WAV in 16, 24 und 32 Bit mit 44,1, 48 und 96 kHz
+- [x] Song, Loop-Bereich oder Pattern, ausklingend, auf den Takt genau oder als nahtloser Loop
+- [x] Stems: eine Datei je Kanal in einem ZIP, die zusammen wieder den Mix ergeben
+- [x] MIDI-Export des ganzen Songs
+- [x] MP3 über LAME in WebAssembly, erst geladen, wenn jemand es braucht. Lizenz geprüft und beigelegt
+- [x] Fortschritt, Abbrechen, Wellenform und Spitzenpegel des Ergebnisses
+- [x] Tests, die exportierte Dateien wieder einlesen und vergleichen
 
 ## Phase 8: Assistent
 

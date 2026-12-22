@@ -48,6 +48,8 @@ const levels = (page: Page, spec: Spec, seconds: number[]) =>
         (_, i) => Math.sin((2 * Math.PI * (spec.hertz ?? 1000) * i) / rate) * 0.25,
       )
       const file: Uint8Array<ArrayBuffer> = encodeWav([wave], rate, 24)
+      // The app reads its own list at the start, and would put that in place of this one.
+      await (await load('/src/app/samples.ts')).samplesReady
       setOwnSounds([
         soundOf({
           ...{ id: 'own.sine', name: 'Sine', category: 'Loops', pack: '', tags: [], license: '' },

@@ -7,6 +7,7 @@ import { useProject } from '../../state/projectStore'
 import { updateSettings, useSettings } from '../../state/settingsStore'
 import { setView, useView } from '../../state/viewStore'
 import { ContextMenu } from '../../ui/ContextMenu'
+import { ExportDialog } from '../export/ExportDialog'
 import { LibraryPanel } from '../library/LibraryPanel'
 import { SettingsDialog } from '../settings/SettingsDialog'
 import { MidiImportDialog } from './MidiImportDialog'
@@ -25,6 +26,7 @@ export function Workspace() {
   const libraryOpen = compact ? drawer : pinned
   const view = useView((s) => s.view)
   const shortcuts = useView((s) => s.shortcuts)
+  const exporting = useView((s) => s.exporting)
   const [dialog, setDialog] = useState<'details' | 'settings' | null>(null)
   const midi = usePendingMidi((s) => s.file)
   useEffect(() => followView(view), [view])
@@ -71,6 +73,7 @@ export function Workspace() {
       <ContextMenu />
       {dialog === 'details' && <ProjectDialog project={project} onClose={() => setDialog(null)} />}
       {midi && <MidiImportDialog file={midi} project={project} />}
+      {exporting && <ExportDialog project={project} onClose={() => setView({ exporting: false })} />}
       {shortcuts && <ShortcutsDialog onClose={() => setView({ shortcuts: false })} />}
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
     </div>

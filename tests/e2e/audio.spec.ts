@@ -326,6 +326,8 @@ test.describe('own samples', () => {
         id: 'own.test', name: 'Two tones', category: 'Keys', pack: '', tags: [], license: '',
         pitched: true, root: 57, key: null, bpm: null, seconds: 1, peaks: [1], addedAt: 0,
       })
+      // The app reads its own list at the start, and would put that in place of this one.
+      await (await load('/src/app/samples.ts')).samplesReady
       setOwnSounds([sound])
       let project = buildProject({
         id: 'own', name: 'own', hint: '', bpm: 120, key: { root: 9, scale: 'minor' }, tracks: {},
@@ -412,7 +414,7 @@ test('a beat with rolls and chance sounds the same after a reload', async ({ pag
       const { renderPattern } = await load('/src/audio/renderOffline.ts')
       const { readProjectFile } = await load('/src/storage/projectFile.ts')
       const { project } = readProjectFile(file)
-      const buffer: AudioBuffer = await renderPattern(project, project.patterns[0], { loops: 4 })
+      const buffer: AudioBuffer = await renderPattern(project, project.patterns[0], { passes: 4 })
       const data = buffer.getChannelData(0)
       const block = buffer.sampleRate / 200
       return Array.from({ length: Math.floor(data.length / block) }, (_, i) =>

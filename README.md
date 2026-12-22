@@ -1,8 +1,8 @@
 # BEATFORGE
 
-Eine Musikproduktionsumgebung im Browser. Beats Schritt für Schritt bauen, Melodien und Akkorde in der Piano Roll schreiben, eigene Samples schneiden, daraus einen ganzen Song bauen, ihn mit Effekten mischen, sofort hören, speichern, weiterarbeiten.
+Eine Musikproduktionsumgebung im Browser. Beats Schritt für Schritt bauen, Melodien und Akkorde in der Piano Roll schreiben, eigene Samples schneiden, daraus einen ganzen Song bauen, ihn mit Effekten mischen und als WAV, MP3 oder MIDI ausgeben.
 
-Aktueller Stand: **Phase 6** von 8. Was schon geht und was noch kommt, steht in [ROADMAP.md](ROADMAP.md).
+Aktueller Stand: **Phase 7** von 8. Was schon geht und was noch kommt, steht in [ROADMAP.md](ROADMAP.md).
 
 ## Als Web-App öffnen
 
@@ -122,6 +122,19 @@ Oben auf **Mixer** wechseln. Jede Spur hat hier einen Kanal in ihrer Farbe: Effe
 
 Doppelklick stellt jeden Regler und Fader auf seinen Ausgangswert. Rechtsklick lässt ihn vom Song bewegen, siehe **Regler fahren lassen** oben. Solange der Song läuft, bewegt sich der Regler sichtbar mit, danach steht er wieder, wo du ihn hattest.
 
+## Exportieren
+
+Oben rechts auf **Export** klicken oder `Strg E` drücken. Der Fortschritt ist zu sehen, abbrechen geht jederzeit. Danach zeigt das Fenster die Wellenform und den höchsten Pegel.
+
+- **Was:** der ganze Song, der markierte Loop im Arrangement oder das offene Pattern.
+- **WAV** in 16, 24 oder 32 Bit und mit 44,1, 48 oder 96 kHz, für andere Programme und zum Mastern.
+- **MP3** mit 128 bis 320 kbit/s, zum Verschicken und Anhören.
+- **MIDI** enthält die Noten ohne den Klang. Rolls und Swing sind ausgeschrieben.
+- **Ende:** **Rings out** wartet, bis der letzte Hall weg ist. **On the bar** hört genau am Taktstrich auf. **Seamless loop** auch, aber was dort nachklingt, liegt schon am Anfang der Datei. So läuft sie ohne Lücke im Kreis. Dafür WAV nehmen, denn MP3 beginnt immer mit einem Moment Stille.
+- **Einzelne Spuren:** **One per channel** packt jeden Kanal des Mixers als eigene Datei in ein ZIP, mit seinen Effekten, seinem Hall und seiner Gruppe, aber ohne die Effekte des Masters. Alle beginnen am selben Punkt. Übereinandergelegt ergeben sie wieder den Mix. Arbeitet ein Kompressor auf einer Gruppe, stimmt das nur ungefähr, weil er jeden Kanal für sich anders anfasst.
+
+Exportiert wird, was zu hören ist. Stummgeschaltetes und Solo gelten auch für die Datei, darauf weist das Fenster hin.
+
 ## Melodien und Akkorde
 
 Oben auf **Piano roll** wechseln. Bearbeitet wird die Spur, die links in der Werkzeugleiste steht.
@@ -189,7 +202,7 @@ Im Arrangement:
 
 ## Speichern
 
-Jede Änderung landet nach einer halben Sekunde in der Datenbank des Browsers (IndexedDB). Die Projekte gehören damit zu diesem Browser auf diesem Gerät. Über **File → Save to a file** entsteht eine `.beatforge`-Datei, die sich auf jedem Gerät wieder öffnen lässt. Das ist auch das Backup.
+Jede Änderung landet nach einer halben Sekunde in der Datenbank des Browsers (IndexedDB). Die Projekte gehören damit zu diesem Browser auf diesem Gerät. Über **File → Save to a file** entsteht eine `.beatforge`-Datei, die sich auf jedem Gerät wieder öffnen lässt. Das ist auch das Backup. Eine Audiodatei zum Anhören macht der [Export](#exportieren).
 
 ## Entwickeln
 
@@ -210,3 +223,4 @@ npm run e2e
 - [ARCHITECTURE.md](ARCHITECTURE.md): Aufbau, Datenmodell, Entscheidungen mit Begründung
 - [ROADMAP.md](ROADMAP.md): Phasen und nächste Schritte
 - [docs/DESIGN.md](docs/DESIGN.md): Designkonzept und Regeln für neue Oberflächen
+- [public/licenses/lame.txt](public/licenses/lame.txt): Lizenz des MP3-Encoders LAME (LGPL)

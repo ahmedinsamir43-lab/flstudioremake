@@ -145,13 +145,27 @@ Uhr (Tone.Transport) ── Fenster von je einer 32tel, rund 100 ms im Voraus
 ```
 
 - **Kein Takt aus React.** Die Uhr läuft aus einem Worker und plant Noten samplegenau auf der Zeit des AudioContext. Kurze Blockaden der Oberfläche sind nicht zu hören. Der Test „notes are scheduled ahead and evenly“ blockiert die Seite absichtlich mehrfach für 40 ms.
-- **Live und Offline sind derselbe Weg.** `renderOffline.ts` benutzt dieselbe Notensammlung und denselben Graphen in einem `OfflineAudioContext`. Der WAV-Export in Phase 7 baut darauf auf und klingt deshalb wie die Wiedergabe.
+- **Live und Offline sind derselbe Weg.** `renderOffline.ts` benutzt dieselbe Notensammlung und denselben Graphen in einem `OfflineAudioContext`. Der Export baut darauf auf und klingt deshalb wie die Wiedergabe.
 - **Ganze Songs rendern in Stücken** von zwei Sekunden. Der `OfflineAudioContext` hält an, bekommt die nächsten Noten und läuft weiter. Alle Noten auf einmal wären bei einem langen Song Zehntausende Knoten. Firefox kann beim Rendern nicht anhalten, dort geht alles auf einmal hinein.
 - **Song oder Pattern** folgt der Ansicht, solange nichts läuft (`followView` in `src/app/transport.ts`). So spielt die Leertaste immer das, was zu sehen ist. Aufgenommen wird nur ins Pattern, die Aufnahme schaltet deshalb um.
 - **Ein Transportzustand.** Er liegt in `AudioEngine`. Komponenten lesen ihn mit `useTransport`, ändern kann ihn nur die Engine.
 - **Ein Bildtakt.** `engine.onFrame` ist die einzige Animationsschleife. Position, Playhead, Aufleuchten und Pegel schreiben direkt ins DOM. Während der Wiedergabe rendert React nichts neu.
 - **Der AudioContext** entsteht mit der ersten Benutzeraktion. Nimmt das System das Gerät weg, zum Beispiel bei einem Anruf, geht die Wiedergabe auf Pause.
 - **Fehlt ein Sound,** bleibt die Spur stumm, und eine Meldung nennt ihn. Der Rest spielt weiter.
+
+### Export
+
+`exportFile.ts` hält den Ablauf und den Zustand, `ExportDialog.tsx` zeigt ihn. Gearbeitet wird in drei Schritten: `bounce.ts` rendert, `encode.ts` schreibt das Dateiformat, `zip.ts` packt.
+
+- **Auf das Sample genau.** Der Limiter und manche Effekte schauen ein paar Millisekunden voraus und verspäten damit alles. `graph.latency` kennt die Summe, `bounce` schneidet sie vorne ab. Zwei Takte bei 120 BPM und 48 kHz sind genau 192.000 Samples, und die Kick auf der Eins steht am Anfang der Datei.
+- **Ein nahtloser Loop** ist der zweite von zwei Durchgängen. Der erste ist nur dazu da, in ihn hinein zu klingen.
+- **Stems sind ein Solo.** `stemProject` baut aus dem Projekt eines, in dem nur ein Kanal auf Solo steht. Was er nicht braucht, fällt weg, sonst würde jede Spur so lange rendern wie der ganze Song. Was er braucht, bleibt auch dann, wenn man es nicht hört: der Kanal, auf den ein Sidechain-Kompressor horcht, und die geschlossene Hi-Hat, die die offene abschneidet.
+- **Die Summe der Stems ist der Mix.** Der Test zieht alle Stems vom Mix ab, übrig bleiben unter −80 dB. Das gilt, solange nichts auf einer Gruppe oder am Ende die Summe zusammendrückt. Darum bleiben die Effekte des Masters weg, sein Fader und dessen Automation dagegen drin.
+- **Dither** gibt es bei 16 Bit. Stille bleibt dabei Stille.
+- **Leere Dateien gibt es nicht.** Liegt alles unter dem leisesten Wert, den 16 Bit kennen, kommt statt einer Datei eine Meldung.
+- **Die Seite bleibt bedienbar.** Kodiert wird in Stücken von 20 ms. Abbrechen lässt den `OfflineAudioContext` beim nächsten Halt stehen, beenden kann man ihn nicht. Firefox kann nicht anhalten: Dort steht der Fortschritt still, bis das Rendern fertig ist, und nach einem Abbruch rechnet der Browser im Hintergrund zu Ende.
+
+**MP3** schreibt LAME 3.100 als WebAssembly aus dem Paket `wasm-media-encoders`. LAME steht unter der LGPL, die Patente auf MP3 sind 2017 ausgelaufen. Die Bibliothek liegt unverändert als eigene Datei im Build und lässt sich austauschen, die Lizenz liegt daneben und ist im Dialog verlinkt. Geladen wird sie erst beim ersten MP3. Ein eigener Encoder wäre weder besser noch wartbar gewesen, und die Browser bieten selbst keinen für MP3 an.
 
 ### Instrumente
 
@@ -264,6 +278,7 @@ VST-Plugins sind im Browser nicht möglich. Mit einer Desktop-Version ginge es �
 | Zustand | Sehr klein, und auch außerhalb von React lesbar. Autosave und Engine brauchen das |
 | Zod 4 | Ein Schema für Typen und Prüfung fremder Dateien |
 | idb | Dünne Promise-Hülle um IndexedDB |
+| wasm-media-encoders | LAME für MP3, 133 KB, lädt nur bei Bedarf. Alle anderen Formate sind eigener Code |
 | Lucide, Sofia Sans | Symbole und Schrift. Beides liegt im Build, nichts kommt von fremden Servern |
 | Vitest, Playwright | Reine Logik in Node, alles mit Ton in echtem Chromium |
 
@@ -271,10 +286,11 @@ Bewusst weggelassen: Router, UI-Bibliothek, Drag-and-drop-Bibliothek. Die drei B
 
 ## Tests
 
-- `tests/unit`: Arrangement und Song-Wiedergabe, Samples beschreiben, stimmen, schneiden und speichern, WAV schreiben, Noten bearbeiten, Akkorde in allen Tonarten, MIDI lesen und schreiben, Tempo und Swing, Raster, Rolls, Zufall, Quantisieren, Kits, Notensammlung über Loopgrenzen, Befehle, Verlauf, Speichern, Dateiformat, Limiter, alle Sounds und Vorlagen.
+- `tests/unit`: Export (ZIP, ID3, WAV in Stücken, Stems, Song als MIDI), Arrangement und Song-Wiedergabe, Samples beschreiben, stimmen, schneiden und speichern, WAV schreiben, Noten bearbeiten, Akkorde in allen Tonarten, MIDI lesen und schreiben, Tempo und Swing, Raster, Rolls, Zufall, Quantisieren, Kits, Notensammlung über Loopgrenzen, Befehle, Verlauf, Speichern, Dateiformat, Limiter, alle Sounds und Vorlagen.
 - `tests/e2e/audio.spec.ts`: rendert echtes Audio und misst die Samples (Raster, Swing, Rolls, Triolen, Tonhöhe, Notenlänge, Glide, Schnitt, Loop, Umkehrung, Pan, Mute, Solo, Choke, Pegel) und beobachtet die laufende Engine.
 - `tests/e2e/effects.spec.ts`: schickt Testtöne durch echte Kanalzüge und misst, was herauskommt: Frequenzgang gegen die gezeichnete Kurve, Kompression in dB, Echos auf das Sample, Nachhallzeit, Laufzeitausgleich, Sends, Gruppen, Solo, Sidechain.
 - `tests/e2e/automation.spec.ts`: misst, dass jeder automatisierbare Regler dort ankommt, wo der Mixer ihn hinstellen würde, dass Fahrten ohne Stufen klingen, und zeichnet Kurven mit der Maus.
+- `tests/e2e/export.spec.ts`: lädt Dateien herunter, liest sie wieder ein und misst: Länge und Anfang auf das Sample, Bittiefe, MP3 gegen WAV, Stems gegen Mix, nahtloser Loop, Abbrechen, leerer Bereich.
 - `tests/e2e/mixer.spec.ts`: bedient den Mixer mit Maus und Tastatur und baut Effekte um, während der Beat läuft.
 - `tests/e2e/song.spec.ts`: rendert ganze Songs und prüft, dass jeder Clip auf das Sample genau einsetzt, und beobachtet den laufenden Song samt Loop, Sprung und Mute.
 - `tests/e2e/arrangement.spec.ts`: platziert, zieht, schneidet und gruppiert mit Maus und Tastatur.
@@ -284,6 +300,8 @@ Bewusst weggelassen: Router, UI-Bibliothek, Drag-and-drop-Bibliothek. Die drei B
 
 ## Bekannte Grenzen
 
+- MP3-Dateien beginnen mit rund 25 ms Stille, die der Encoder braucht. Für Loops ist WAV richtig.
+- Der Export rechnet im Arbeitsspeicher. Eine Stunde in 96 kHz passt dort nicht hinein, dann hilft ein kürzerer Bereich oder eine kleinere Abtastrate.
 - Ist dasselbe Projekt in zwei Tabs offen, gewinnt der letzte Speichervorgang.
 - Web MIDI gibt es in Chrome, Edge und Firefox, nicht in Safari. Dort bleibt die Buchstabentastatur. Mit einem echten Keyboard ist die Eingabe noch nicht geprüft.
 - Aus MIDI-Dateien kommen Noten, Namen, Instrumente, Tempo und Taktart. Tempowechsel, Pitch-Bend und Controller gehen verloren.

@@ -16,6 +16,7 @@ const EVERYWHERE: readonly Shortcut[] = [
   [`${COMMAND} Z`, 'Undo'],
   [`${COMMAND} Shift Z`, 'Redo'],
   [`${COMMAND} S`, 'Save now'],
+  [`${COMMAND} E`, 'Export'],
   ['?', 'This list'],
 ]
 

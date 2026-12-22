@@ -1,6 +1,6 @@
 {
   "name": "beatforge",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -25,6 +25,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tone": "^15.1.22",
+    "wasm-media-encoders": "0.7.0",
     "zod": "^4.6.7",
     "zustand": "^5.1.1"
   },

@@ -15,6 +15,7 @@ import { measureQuirks } from './effects/quirks'
 import { Mover, type UnitContext } from './effects/unit'
 import { MixerGraph } from './mixerGraph'
 import type { SampleBank } from './sampleBank'
+import { lookAheadSamples } from './worklets/limiter'
 
 /** Notes one track may sound at once. The oldest makes room. */
 const POLYPHONY = { synth: 16, bass808: 16, sampler: 32 } as const
@@ -100,6 +101,12 @@ export class PlaybackGraph {
     if (!hasWorklets) console.warn('AudioWorklet is not available, the master runs without its limiter')
     const mover = new Mover(ctx)
     return new PlaybackGraph({ ctx, move: mover.to, hasWorklets, quirks }, mover, bank)
+  }
+
+  /** Seconds that everything arrives late, because effects look ahead. */
+  get latency(): number {
+    const { hasWorklets, ctx } = this.context
+    return this.mixer.latency + (hasWorklets ? lookAheadSamples(ctx.sampleRate) / ctx.sampleRate : 0)
   }
 
   /** Moves the knobs to where the song has them at `tick`, which is heard at `time`. */

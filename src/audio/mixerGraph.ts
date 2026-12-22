@@ -87,6 +87,9 @@ export class MixerGraph {
     return this.master.output
   }
 
+  /** Seconds between a note and its sound at the output, the same for every channel. */
+  latency = 0
+
   /** Where a track or a recording goes in. Without a channel that is the master. */
   inputOf(channelId: string | null): AudioNode {
     return (channelId !== null && this.strips.get(channelId)?.input) || this.master.input
@@ -124,6 +127,7 @@ export class MixerGraph {
         arrival.set(target, Math.max(arrival.get(target) ?? 0, leaves(channel.id)))
       }
     }
+    this.latency = (arrival.get(MASTER) ?? 0) + this.master.latency
     for (const channel of order) {
       const wanted = new Map(
         targets(channel).map(([to, gainDb]) => {

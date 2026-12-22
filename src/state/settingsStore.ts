@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { EXPORT_DEFAULTS, readExportSettings, type ExportSettings } from '../core/exportSettings'
 
 export type Theme = 'system' | 'day' | 'night'
 
@@ -16,6 +17,7 @@ export interface Settings {
   /** Those keys also write their notes at the cursor while the beat stands still. */
   stepInput: boolean
   favourites: readonly string[]
+  export: ExportSettings
 }
 
 const KEY = 'beatforge.settings'
@@ -32,6 +34,7 @@ const defaults: Settings = {
   keyStrip: hasKeyboard,
   stepInput: true,
   favourites: [],
+  export: EXPORT_DEFAULTS,
 }
 
 function read(): Settings {
@@ -53,6 +56,7 @@ function read(): Settings {
       favourites: Array.isArray(saved.favourites)
         ? saved.favourites.filter((id): id is string => typeof id === 'string')
         : [],
+      export: readExportSettings(saved.export),
     }
   } catch {
     return defaults

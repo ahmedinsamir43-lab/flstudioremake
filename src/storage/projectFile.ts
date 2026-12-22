@@ -73,4 +73,7 @@ function readSample(entry: unknown): StoredSample[] {
 export const projectFileName = (project: Project) => fileName(project.name, FILE_EXTENSION)
 
 export const downloadProject = (project: Project, samples: readonly StoredSample[]) =>
-  download(projectFileName(project), serializeProject(project, samples), 'application/json')
+  download(
+    projectFileName(project),
+    new Blob([serializeProject(project, samples)], { type: 'application/json' }),
+  )

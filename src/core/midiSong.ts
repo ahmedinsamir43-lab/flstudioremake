@@ -11,6 +11,7 @@ import {
   type Project,
   type Track,
 } from './schema'
+import { collectSong } from './song'
 import { applySwing, clamp, ticksPerBar, patternTicks } from './timing'
 
 /** Between a project and a MIDI file. The format itself is in midi.ts. */
@@ -31,18 +32,50 @@ export function patternToMidi(
   programOf?: (track: Track) => number,
 ): MidiSong {
   const end = patternTicks(pattern, project.timeSignature)
+  const notesOf = (track: Track) => {
+    const swing = laneSwing(project, pattern, track.id)
+    return (pattern.lanes[track.id] ?? [])
+      .filter((note) => note.start < end)
+      .flatMap((note) => performed(note, swing))
+  }
+  return toMidi(project, tracks, notesOf, drumNoteOf, programOf)
+}
+
+/** A stretch of the song with everything that plays in it, as it is heard. */
+export function songToMidi(
+  project: Project,
+  { from, to }: { from: number; to: number },
+  drumNoteOf: (track: Track) => number | null,
+  programOf?: (track: Track) => number,
+): MidiSong {
+  const byTrack = new Map<string, NewNote[]>()
+  for (const { track, note, offset, length } of collectSong(project, from, to)) {
+    const notes = byTrack.get(track.id) ?? []
+    const { pitch, velocity } = note
+    notes.push({ start: offset, duration: Math.min(length, to - from - offset), pitch, velocity })
+    byTrack.set(track.id, notes)
+  }
+  return toMidi(project, project.tracks, (track) => byTrack.get(track.id) ?? [], drumNoteOf, programOf)
+}
+
+function toMidi(
+  project: Project,
+  tracks: readonly Track[],
+  notesOf: (track: Track) => NewNote[],
+  drumNoteOf: (track: Track) => number | null,
+  programOf?: (track: Track) => number,
+): MidiSong {
   const parts: MidiPart[] = []
   let drums: MidiPart | null = null
   let channel = 0
   for (const track of tracks) {
-    const swing = laneSwing(project, pattern, track.id)
     const drum = drumNoteOf(track)
     const { instrument } = track
     const tune = 'tune' in instrument ? Math.round(instrument.tune) : 0
-    const notes = (pattern.lanes[track.id] ?? [])
-      .filter((note) => note.start < end)
-      .flatMap((note) => performed(note, swing))
-      .map((note) => ({ ...note, pitch: drum ?? clamp(note.pitch + tune, 0, 127) }))
+    const notes = notesOf(track).map((note) => ({
+      ...note,
+      pitch: drum ?? clamp(note.pitch + tune, 0, 127),
+    }))
     if (!notes.length) continue
     if (drum !== null) {
       if (!drums) parts.push((drums = { name: 'Drums', channel: DRUM_CHANNEL, notes: [] }))

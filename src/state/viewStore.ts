@@ -21,6 +21,8 @@ interface ViewState {
   dock: 'sound' | 'chords' | null
   /** The list of all keys is open. */
   shortcuts: boolean
+  /** The export dialog is open. */
+  exporting: boolean
   /** Another key for the song takes its notes along. */
   notesFollowKey: boolean
 }
@@ -38,6 +40,7 @@ export const useView = create<ViewState>()(() => ({
   chordSize: 1,
   dock: hasRoomForDock ? 'sound' : null,
   shortcuts: false,
+  exporting: false,
   notesFollowKey: true,
 }))
 

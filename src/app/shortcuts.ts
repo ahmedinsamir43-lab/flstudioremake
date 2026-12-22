@@ -234,6 +234,11 @@ export function useShortcuts(): void {
         void saveNow()
         return
       }
+      if (command && key === 'e' && !document.querySelector('dialog[open]')) {
+        event.preventDefault()
+        setView({ exporting: true })
+        return
+      }
       if (isTyping(event.target) || document.querySelector('dialog[open], [popover]:popover-open')) return
 
       if (command && (key === 'z' || key === 'y')) {

@@ -8,9 +8,10 @@ import {
   type MidiPart,
   type MidiSong,
 } from '../core/midi'
-import { importLanes, patternToMidi, type ImportedLane } from '../core/midiSong'
+import { importLanes, patternToMidi, songToMidi, type ImportedLane } from '../core/midiSong'
 import type { Project, Track } from '../core/schema'
 import { isAudible } from '../core/sequence'
+import type { Range } from '../core/stems'
 import { DRUM_PITCH, type Sound } from '../library/catalog'
 import { drumKeyOf, drumSound, programOf, soundForPart, trackForDrum } from '../library/generalMidi'
 import { edit, selectPattern, selectTrack, useProject } from '../state/projectStore'
@@ -127,13 +128,27 @@ export function exportPattern(): void {
   const { project, patternId } = useProject.getState()
   const pattern = project && findPattern(project, patternId)
   if (!pattern) return
-  const tracks = project.tracks.filter((track) => isAudible(project, track))
-  const song = patternToMidi(project, pattern, tracks, drumKeyOf, programOf)
-  if (!song.parts.length) {
+  const file = midiOf(project, { pattern })
+  if (!file) {
     showToast('There are no notes to export in this pattern')
     return
   }
-  download(fileName(`${project.name} ${pattern.name}`, '.mid'), encodeMidi(song), MIDI)
+  download(fileName(`${project.name} ${pattern.name}`, '.mid'), file)
+}
+
+/** The notes of a range as a file, or null if there are none. */
+export function midiOf(project: Project, range: Range): Blob | null {
+  const song =
+    'pattern' in range
+      ? patternToMidi(
+          project,
+          range.pattern,
+          project.tracks.filter((track) => isAudible(project, track)),
+          drumKeyOf,
+          programOf,
+        )
+      : songToMidi(project, range, drumKeyOf, programOf)
+  return song.parts.length ? new Blob([encodeMidi(song)], { type: MIDI }) : null
 }
 
 export function exportTrack(trackId: string): void {
@@ -142,5 +157,5 @@ export function exportTrack(trackId: string): void {
   const track = project && findTrack(project, trackId)
   if (!pattern || !track) return
   const song = patternToMidi(project, pattern, [track], drumKeyOf, programOf)
-  download(fileName(`${project.name} ${track.name}`, '.mid'), encodeMidi(song), MIDI)
+  download(fileName(`${project.name} ${track.name}`, '.mid'), new Blob([encodeMidi(song)], { type: MIDI }))
 }
