@@ -1,0 +1,175 @@
+import 'fake-indexeddb/auto'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setStep, updateProject } from '../../src/core/commands'
+import { parseProject, ProjectFormatError } from '../../src/core/migrations'
+import { startAutosave } from '../../src/state/autosave'
+import { closeProject, edit, openProject, redo, undo, useProject } from '../../src/state/projectStore'
+import { openDatabase } from '../../src/storage/database'
+import { deserializeProject, projectFileName, serializeProject } from '../../src/storage/projectFile'
+import { LocalProjectRepository } from '../../src/storage/projectRepository'
+import { drumProject, emptyProject } from './helpers'
+
+let dbCount = 0
+const freshRepository = () => {
+  const name = `test-${++dbCount}`
+  return { repository: new LocalProjectRepository(() => openDatabase(name)), name }
+}
+const SESSION = { patternId: null, trackId: null }
+
+describe('parseProject', () => {
+  it('accepts what we write', () => {
+    const { project } = drumProject([0, 5])
+    expect(parseProject(JSON.parse(JSON.stringify(project)))).toEqual(project)
+  })
+
+  it.each([
+    ['nothing', null],
+    ['a foreign file', { hello: 1 }],
+    ['a newer version', { ...emptyProject(), schemaVersion: 99 }],
+    ['a broken tempo', { ...emptyProject(), bpm: 'fast' }],
+    ['a project without patterns', { ...emptyProject(), patterns: [] }],
+  ])('rejects %s with a readable message', (_label, raw) => {
+    expect(() => parseProject(raw)).toThrow(ProjectFormatError)
+  })
+
+  it('drops notes of tracks that are gone', () => {
+    const { project } = drumProject([0])
+    const parsed = parseProject({ ...project, tracks: [] })
+    expect(parsed.patterns[0]!.lanes).toEqual({})
+  })
+})
+
+describe('project files', () => {
+  it('round-trips under a new id', () => {
+    const { project } = drumProject([0, 3, 9])
+    const loaded = deserializeProject(serializeProject(project))
+    expect(loaded.id).not.toBe(project.id)
+    expect({ ...loaded, id: project.id }).toEqual(project)
+  })
+
+  it('refuses other JSON and makes safe file names', () => {
+    expect(() => deserializeProject('{"a":1}')).toThrow(ProjectFormatError)
+    expect(() => deserializeProject('not json')).toThrow(ProjectFormatError)
+    expect(projectFileName(emptyProject({ name: 'a/b: "c"' }))).toBe('a b c.beatforge')
+  })
+})
+
+describe('LocalProjectRepository', () => {
+  it('saves, lists newest first, and removes', async () => {
+    const { repository } = freshRepository()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(1000)
+    await repository.save(emptyProject({ id: 'old' }), SESSION)
+    vi.setSystemTime(2000)
+    await repository.save(emptyProject({ id: 'new' }), { patternId: 'x', trackId: 'y' })
+    vi.useRealTimers()
+    expect((await repository.list()).map((e) => e.project.id)).toEqual(['new', 'old'])
+    expect((await repository.get('new'))?.session).toEqual({ patternId: 'x', trackId: 'y' })
+    await repository.remove('new')
+    expect(await repository.get('new')).toBeNull()
+  })
+
+  it('still lists the others when one project is damaged', async () => {
+    const { repository, name } = freshRepository()
+    await repository.save(emptyProject({ id: 'good' }), SESSION)
+    const db = await openDatabase(name)
+    await db.put('projects', { id: 'bad', updatedAt: 1, doc: { schemaVersion: 1 }, session: SESSION })
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect((await repository.list()).map((e) => e.project.id)).toEqual(['good'])
+    log.mockRestore()
+  })
+})
+
+describe('history', () => {
+  beforeEach(() => openProject(emptyProject()))
+  afterEach(closeProject)
+  const bpm = () => useProject.getState().project?.bpm
+  const setBpm = (value: number, key?: string) =>
+    edit('tempo', (p) => updateProject(p, { bpm: value }), key)
+
+  it('undoes and redoes', () => {
+    setBpm(130)
+    setBpm(140)
+    expect(undo()).toBe('tempo')
+    expect(bpm()).toBe(130)
+    undo()
+    expect(bpm()).toBe(120)
+    expect(undo()).toBeNull()
+    redo()
+    redo()
+    expect(bpm()).toBe(140)
+    expect(redo()).toBeNull()
+  })
+
+  it('treats one drag as one step', () => {
+    for (let value = 121; value <= 150; value++) setBpm(value, 'drag-1')
+    setBpm(151, 'drag-2')
+    undo()
+    expect(bpm()).toBe(150)
+    undo()
+    expect(bpm()).toBe(120)
+  })
+
+  it('does not merge into a gesture that was undone', () => {
+    setBpm(130, 'drag')
+    undo()
+    setBpm(135, 'drag')
+    undo()
+    expect(bpm()).toBe(120)
+  })
+
+  it('ignores edits that change nothing', () => {
+    edit('nothing', (p) => p)
+    expect(useProject.getState().past).toHaveLength(0)
+  })
+})
+
+describe('autosave', () => {
+  it('writes changes shortly after the last edit and reports the state', async () => {
+    const { repository } = freshRepository()
+    const { project, patternId, trackId } = drumProject([0])
+    openProject(project)
+    const autosave = startAutosave(repository, (error) => {
+      throw error
+    })
+    for (const step of [1, 2, 3]) {
+      edit('step', (p) => setStep(p, patternId, trackId, step, { velocity: 100, pitch: 60 }))
+    }
+    expect(useProject.getState().saveStatus).toBe('dirty')
+    await autosave.flush()
+    expect(useProject.getState().saveStatus).toBe('saved')
+    const stored = await repository.get(project.id)
+    expect(stored?.project).toEqual(useProject.getState().project)
+    autosave.dispose()
+    closeProject()
+  })
+
+  it('saves again when an edit arrives during a write', async () => {
+    const { repository } = freshRepository()
+    openProject(emptyProject())
+    const autosave = startAutosave(repository, () => {})
+    edit('tempo', (p) => updateProject(p, { bpm: 130 }))
+    const first = autosave.flush()
+    edit('tempo', (p) => updateProject(p, { bpm: 140 }))
+    await first
+    expect(useProject.getState().saveStatus).toBe('dirty')
+    await autosave.flush()
+    expect((await repository.get('p1'))?.project.bpm).toBe(140)
+    autosave.dispose()
+    closeProject()
+  })
+
+  it('says so when storage fails', async () => {
+    const { repository } = freshRepository()
+    vi.spyOn(repository, 'save').mockRejectedValue(new Error('quota'))
+    const onError = vi.fn()
+    openProject(emptyProject())
+    const autosave = startAutosave(repository, onError)
+    edit('tempo', (p) => updateProject(p, { bpm: 130 }))
+    await autosave.flush()
+    expect(onError).toHaveBeenCalledOnce()
+    expect(useProject.getState().saveStatus).toBe('failed')
+    autosave.dispose()
+    closeProject()
+  })
+})

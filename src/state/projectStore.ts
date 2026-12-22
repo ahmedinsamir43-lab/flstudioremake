@@ -1,0 +1,117 @@
+import { create } from 'zustand'
+import { findPattern, findTrack } from '../core/commands'
+import type { Pattern, Project, Track } from '../core/schema'
+import type { ProjectSession } from '../storage/database'
+
+const HISTORY_LIMIT = 200
+
+export type SaveStatus = 'saved' | 'dirty' | 'saving' | 'failed'
+
+interface HistoryEntry {
+  project: Project
+  label: string
+}
+
+interface ProjectState {
+  project: Project | null
+  patternId: string | null
+  trackId: string | null
+  past: readonly HistoryEntry[]
+  future: readonly HistoryEntry[]
+  /** Edits with the same key, like one drag, collapse into one undo step. */
+  mergeKey: string | null
+  saveStatus: SaveStatus
+}
+
+export const useProject = create<ProjectState>()(() => ({
+  project: null,
+  patternId: null,
+  trackId: null,
+  past: [],
+  future: [],
+  mergeKey: null,
+  saveStatus: 'saved',
+}))
+
+const { getState, setState } = useProject
+
+/** Keeps selections valid when undo or a delete takes their target away. */
+function repair(project: Project, patternId: string | null, trackId: string | null) {
+  return {
+    patternId: (findPattern(project, patternId) ?? project.patterns[0])?.id ?? null,
+    trackId: (findTrack(project, trackId) ?? project.tracks[0])?.id ?? null,
+  }
+}
+
+export function openProject(project: Project, session?: ProjectSession): void {
+  setState({
+    project,
+    ...repair(project, session?.patternId ?? null, session?.trackId ?? null),
+    past: [],
+    future: [],
+    mergeKey: null,
+    saveStatus: 'saved',
+  })
+}
+
+export function closeProject(): void {
+  setState({ project: null, patternId: null, trackId: null, past: [], future: [] })
+}
+
+/** The only way to change the open project. */
+export function edit(
+  label: string,
+  command: (project: Project) => Project,
+  mergeKey: string | null = null,
+): void {
+  const { project, past, patternId, trackId, mergeKey: lastKey } = getState()
+  if (!project) return
+  const next = command(project)
+  if (next === project) return
+  const merges = mergeKey !== null && mergeKey === lastKey
+  setState({
+    project: next,
+    ...repair(next, patternId, trackId),
+    past: merges ? past : [...past.slice(1 - HISTORY_LIMIT), { project, label }],
+    future: [],
+    mergeKey,
+    saveStatus: 'dirty',
+  })
+}
+
+function travel(from: 'past' | 'future', to: 'past' | 'future'): string | null {
+  const state = getState()
+  const entry = state[from].at(-1)
+  if (!state.project || !entry) return null
+  setState({
+    project: entry.project,
+    ...repair(entry.project, state.patternId, state.trackId),
+    [from]: state[from].slice(0, -1),
+    [to]: [...state[to], { project: state.project, label: entry.label }],
+    mergeKey: null,
+    saveStatus: 'dirty',
+  })
+  return entry.label
+}
+
+/** Both return the label of the edit, or null if there was nothing to do. */
+export const undo = () => travel('past', 'future')
+export const redo = () => travel('future', 'past')
+
+export function selectPattern(patternId: string): void {
+  setState({ patternId, mergeKey: null })
+}
+
+export function selectTrack(trackId: string): void {
+  setState({ trackId })
+}
+
+export const setSaveStatus = (saveStatus: SaveStatus) => setState({ saveStatus })
+
+// Selectors
+
+export const selectActivePattern = (s: ProjectState): Pattern | undefined =>
+  s.project ? findPattern(s.project, s.patternId) : undefined
+
+export const selectActiveTrack = (s: ProjectState): Track | undefined =>
+  s.project ? findTrack(s.project, s.trackId) : undefined

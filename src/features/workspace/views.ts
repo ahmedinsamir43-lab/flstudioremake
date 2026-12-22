@@ -1,0 +1,30 @@
+import type { ComponentType } from 'react'
+import { Sequencer } from '../sequencer/Sequencer'
+
+export type ViewId = 'beat' | 'keys' | 'song' | 'mixer'
+
+interface PlannedView {
+  id: ViewId
+  label: string
+  hint: string
+  ready: false
+}
+interface ReadyView {
+  id: ViewId
+  label: string
+  hint: string
+  ready: true
+  /** Fills the space between library and transport. Reads the project store. */
+  component: ComponentType
+}
+
+/**
+ * The editors that share the main stage. A new one is a component here, the
+ * frame around it (library, transport, history, saving) does not change.
+ */
+export const VIEWS: readonly (ReadyView | PlannedView)[] = [
+  { id: 'beat', label: 'Beat', hint: 'Program drums and 808s step by step', ready: true, component: Sequencer },
+  { id: 'keys', label: 'Piano roll', hint: 'Piano roll: planned for phase 3', ready: false },
+  { id: 'song', label: 'Arrangement', hint: 'Arrangement: planned for phase 5', ready: false },
+  { id: 'mixer', label: 'Mixer', hint: 'Mixer and effects: planned for phase 6', ready: false },
+]

@@ -1,0 +1,421 @@
+import { gainToDb } from '../core/gain'
+import { findPattern, findTrack } from '../core/commands'
+import type { Pattern, Project } from '../core/schema'
+import { collectClicks, collectNotes } from '../core/sequence'
+import { patternTicks, secondsPerTick } from '../core/timing'
+import { click } from '../library/dsp/effects'
+import { Clock } from './clock'
+import { PlaybackGraph } from './graph'
+import { SampleBank } from './sampleBank'
+
+export type TransportStatus = 'stopped' | 'playing' | 'paused'
+
+/** The one and only playback state. Components read it, the engine writes it. */
+export interface TransportState {
+  status: TransportStatus
+  recording: boolean
+  loop: boolean
+  metronome: boolean
+}
+
+/** A note that becomes audible in this frame. */
+export interface Hit {
+  trackId: string
+  noteId: string
+  velocity: number
+}
+
+export interface Frame {
+  playing: boolean
+  /** Position within the pattern as it is heard, swing included. */
+  tick: number
+  hits: readonly Hit[]
+}
+
+export interface MeterReading {
+  /** Peak since the last reading, in dB full scale. */
+  left: number
+  right: number
+}
+
+/** Where a live hit landed. `absolute` counts through loops. */
+export interface Strike {
+  tick: number
+  absolute: number
+}
+
+export interface EngineEvents {
+  onError?: (message: string, detail?: unknown) => void
+}
+
+interface Rig {
+  ctx: AudioContext
+  bank: SampleBank
+  graph: PlaybackGraph
+  clock: Clock
+  clicks: { accent: AudioBuffer; normal: AudioBuffer; output: GainNode }
+  meters: [AnalyserNode, AnalyserNode]
+}
+
+const SILENT: MeterReading = { left: -Infinity, right: -Infinity }
+
+/**
+ * Live playback. Owns the AudioContext, the clock and the transport state, and
+ * knows nothing about React or the stores. The app hands it immutable project
+ * snapshots with {@link load}; edits made while playing are heard within the
+ * clock's look-ahead of about 100 ms.
+ */
+export class AudioEngine {
+  private rig: Rig | null = null
+  private starting: Promise<Rig> | null = null
+  private project: Project | null = null
+  private patternId: string | null = null
+
+  private state: TransportState = {
+    status: 'stopped',
+    recording: false,
+    loop: true,
+    metronome: false,
+  }
+  private readonly listeners = new Set<() => void>()
+  private readonly frameListeners = new Set<(frame: Frame) => void>()
+
+  /** Everything before this tick has been handed to the audio thread. */
+  private scheduledUntil = 0
+  private pausedAt = 0
+  /** Counts stops, so that a start still waiting for its sounds can be called off. */
+  private stops = 0
+  private upcomingHits: (Hit & { time: number })[] = []
+  private readonly skipped = new Set<string>()
+  /** With loop off, playback ends with the pass that contains this tick. */
+  private lastPassFrom = 0
+  private endTimer: ReturnType<typeof setTimeout> | null = null
+  private frameRequest = 0
+  private awakeUntil = 0
+  private metronomeGain = 0.5
+  private readonly scratch = new Float32Array(2048)
+
+  constructor(private readonly events: EngineEvents = {}) {}
+
+  // Transport state, shaped for useSyncExternalStore
+
+  getState = (): TransportState => this.state
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  private setState(patch: Partial<TransportState>): void {
+    this.state = { ...this.state, ...patch }
+    for (const listener of this.listeners) listener()
+  }
+
+  // Lifecycle
+
+  /**
+   * Browsers only allow sound after a user gesture, so the context is created
+   * here on the first one and resumed if the system suspended it.
+   */
+  async unlock(): Promise<boolean> {
+    try {
+      const rig = this.rig ?? (await (this.starting ??= this.createRig()))
+      if (rig.ctx.state !== 'running') await rig.ctx.resume()
+      return true
+    } catch (error) {
+      this.starting = null
+      this.events.onError?.('Audio could not be started. Check your output device', error)
+      return false
+    }
+  }
+
+  private async createRig(): Promise<Rig> {
+    const ctx = new AudioContext({ latencyHint: 'interactive' })
+    const bank = new SampleBank(ctx.sampleRate, (soundId, error) => {
+      this.events.onError?.(`The sound "${soundId}" could not be loaded`, error)
+    })
+    const graph = await PlaybackGraph.create(ctx, bank)
+    const splitter = new ChannelSplitterNode(ctx, { numberOfOutputs: 2 })
+    graph.output.connect(splitter)
+    const meters = [0, 1].map((channel) => {
+      const analyser = new AnalyserNode(ctx, { fftSize: 2048 })
+      splitter.connect(analyser, channel)
+      return analyser
+    }) as [AnalyserNode, AnalyserNode]
+
+    const toBuffer = (data: Float32Array) => {
+      const buffer = new AudioBuffer({ length: data.length, sampleRate: ctx.sampleRate })
+      buffer.copyToChannel(data as Float32Array<ArrayBuffer>, 0)
+      return buffer
+    }
+    const clicks = {
+      accent: toBuffer(click(ctx.sampleRate, true)),
+      normal: toBuffer(click(ctx.sampleRate, false)),
+      output: new GainNode(ctx, { gain: this.metronomeGain }),
+    }
+    // The click bypasses the master, so it never ends up in meters or exports.
+    clicks.output.connect(ctx.destination)
+
+    // The system took the device away, for example for a phone call.
+    ctx.onstatechange = () => {
+      if (ctx.state !== 'running' && this.state.status === 'playing') this.pause()
+    }
+
+    const clock = new Clock(ctx, this.scheduleWindow)
+    this.rig = { ctx, bank, graph, clock, clicks, meters }
+    // A project may have been opened while the worklet was loading.
+    if (this.project) this.apply(this.rig, this.project)
+    return this.rig
+  }
+
+  /** Hands over a new snapshot. Cheap enough to call on every edit. */
+  load(project: Project | null, patternId: string | null): void {
+    const isOtherProject = project?.id !== this.project?.id
+    if (isOtherProject) this.stop()
+    this.project = project
+    this.patternId = patternId
+    if (project && this.rig) this.apply(this.rig, project)
+  }
+
+  private apply(rig: Rig, project: Project): void {
+    rig.graph.sync(project)
+    rig.clock.bpm = project.bpm
+    void rig.bank.loadAll(project.tracks.map((t) => t.instrument.soundId))
+  }
+
+  private get pattern(): Pattern | undefined {
+    if (!this.project) return undefined
+    return findPattern(this.project, this.patternId) ?? this.project.patterns[0]
+  }
+
+  private get loopTicks(): number {
+    return this.project && this.pattern
+      ? patternTicks(this.pattern, this.project.timeSignature)
+      : 0
+  }
+
+  // Transport
+
+  async play(): Promise<void> {
+    if (this.state.status === 'playing' || !this.project) return
+    const { project, stops } = this
+    if (!(await this.unlock()) || !this.rig) return
+    await this.rig.bank.loadAll(project.tracks.map((t) => t.instrument.soundId))
+    // Loading takes a moment the first time. Stop or another start may have come first.
+    if (this.stops !== stops || this.getState().status === 'playing') return
+    const from = this.state.status === 'paused' ? this.pausedAt : 0
+    this.scheduledUntil = from
+    this.lastPassFrom = from
+    this.rig.clock.start(from)
+    this.setState({ status: 'playing' })
+    this.runFrames()
+  }
+
+  pause(): void {
+    if (!this.rig || this.state.status !== 'playing') return
+    this.clearEnd()
+    this.pausedAt = this.rig.clock.tickAt(this.rig.ctx.currentTime) % (this.loopTicks || 1)
+    this.rig.clock.stop()
+    this.rig.graph.silence()
+    this.upcomingHits = []
+    this.setState({ status: 'paused', recording: false })
+  }
+
+  /** Back to the start. Pressing it again also cuts tails that still ring. */
+  stop(): void {
+    this.stops++
+    this.clearEnd()
+    this.pausedAt = 0
+    this.scheduledUntil = 0
+    this.upcomingHits = []
+    this.skipped.clear()
+    if (!this.rig) return
+    this.rig.clock.stop()
+    this.rig.graph.silence()
+    if (this.state.status !== 'stopped') this.setState({ status: 'stopped', recording: false })
+    this.keepAwake(1)
+  }
+
+  toggle(): void {
+    if (this.state.status === 'playing') this.stop()
+    else void this.play()
+  }
+
+  setLoop(loop: boolean): void {
+    this.lastPassFrom = this.scheduledUntil
+    if (loop) this.clearEnd()
+    this.setState({ loop })
+  }
+
+  setMetronome(metronome: boolean): void {
+    this.setState({ metronome })
+  }
+
+  setMetronomeGain(gain: number): void {
+    this.metronomeGain = gain
+    if (this.rig) this.rig.clicks.output.gain.value = gain
+  }
+
+  async setRecording(recording: boolean): Promise<void> {
+    if (recording && this.state.status !== 'playing') await this.play()
+    this.setState({ recording: recording && this.getState().status === 'playing' })
+  }
+
+  // Scheduling. Runs from the clock, far away from any render cycle.
+
+  private scheduleWindow = (time: number, from: number, to: number): void => {
+    const { rig, project, pattern } = this
+    if (!rig || !project || !pattern) return
+    const tickSeconds = secondsPerTick(rig.clock.bpm)
+
+    if (!this.state.loop) {
+      const end = (Math.floor(this.lastPassFrom / this.loopTicks) + 1) * this.loopTicks
+      if (from >= end) {
+        this.finishAt(time)
+        return
+      }
+    }
+    for (const { track, note, offset } of collectNotes(project, pattern, from, to)) {
+      if (this.skipped.delete(note.id)) continue
+      const at = time + offset * tickSeconds
+      if (!rig.graph.play(track, note, at)) continue
+      this.upcomingHits.push({
+        time: at,
+        trackId: track.id,
+        noteId: note.id,
+        velocity: note.velocity,
+      })
+    }
+    if (this.state.metronome) {
+      for (const { offset, accent } of collectClicks(project, from, to)) {
+        const buffer = accent ? rig.clicks.accent : rig.clicks.normal
+        const source = new AudioBufferSourceNode(rig.ctx, { buffer })
+        source.connect(rig.clicks.output)
+        source.start(time + offset * tickSeconds)
+      }
+    }
+    this.scheduledUntil = to
+  }
+
+  /** End of the pattern with loop off: stop the clock but let the tails ring. */
+  private finishAt(time: number): void {
+    if (!this.rig || this.endTimer !== null) return
+    const wait = Math.max(0, time - this.rig.ctx.currentTime) * 1000
+    this.endTimer = setTimeout(() => {
+      this.endTimer = null
+      this.rig?.clock.stop()
+      this.pausedAt = 0
+      this.scheduledUntil = 0
+      this.setState({ status: 'stopped', recording: false })
+      this.keepAwake(3)
+    }, wait)
+  }
+
+  private clearEnd(): void {
+    if (this.endTimer !== null) clearTimeout(this.endTimer)
+    this.endTimer = null
+  }
+
+  // Playing by hand
+
+  /** Plays a track right now. Returns the musical position while running. */
+  strike(trackId: string, pitch: number, velocity: number): Strike | null {
+    const { rig, project } = this
+    const track = project && findTrack(project, trackId)
+    if (!track) return null
+    const { soundId } = track.instrument
+    if (!rig?.bank.peek(soundId)) {
+      // The very first hit has to wait for the audio system and its sound.
+      void this.unlock().then(async (ok) => {
+        if (ok && (await this.rig?.bank.load(soundId))) this.strike(trackId, pitch, velocity)
+      })
+      return null
+    }
+    const now = rig.ctx.currentTime
+    if (rig.ctx.state !== 'running') void rig.ctx.resume()
+    if (rig.graph.play(track, { pitch, velocity }, now)) {
+      this.upcomingHits.push({ time: now, trackId, noteId: '', velocity })
+    }
+    this.keepAwake(2)
+    if (this.state.status !== 'playing') return null
+    // The player reacts to what comes out of the speakers, not to the clock.
+    const absolute = rig.clock.tickAt(now - this.outputLatency)
+    return { tick: absolute % this.loopTicks, absolute }
+  }
+
+  /**
+   * A note recorded slightly early is quantised into the near future and would
+   * sound twice: once by hand, once from the pattern. This drops the second one.
+   */
+  skipOnce(noteId: string, absoluteTick: number): void {
+    if (absoluteTick >= this.scheduledUntil) this.skipped.add(noteId)
+  }
+
+  async audition(soundId: string): Promise<void> {
+    if (!(await this.unlock()) || !this.rig) return
+    await this.rig.bank.load(soundId)
+    this.rig.graph.audition(soundId, this.rig.ctx.currentTime)
+    this.keepAwake(3)
+  }
+
+  // What the UI may look at
+
+  /**
+   * One animation loop for the whole app. Subscribers get the position that is
+   * audible right now and write it to the DOM themselves, without React.
+   */
+  onFrame(listener: (frame: Frame) => void): () => void {
+    this.frameListeners.add(listener)
+    return () => this.frameListeners.delete(listener)
+  }
+
+  readMeter(): MeterReading {
+    if (!this.rig || this.rig.ctx.state !== 'running') return SILENT
+    const [left, right] = this.rig.meters.map((analyser) => {
+      analyser.getFloatTimeDomainData(this.scratch)
+      let peak = 0
+      for (const sample of this.scratch) peak = Math.max(peak, Math.abs(sample))
+      return gainToDb(peak)
+    }) as [number, number]
+    return { left, right }
+  }
+
+  get info(): { sampleRate: number; latencyMs: number } | null {
+    if (!this.rig) return null
+    const { ctx } = this.rig
+    return {
+      sampleRate: ctx.sampleRate,
+      latencyMs: (ctx.baseLatency + this.outputLatency) * 1000,
+    }
+  }
+
+  private get outputLatency(): number {
+    // Safari has no outputLatency.
+    return this.rig?.ctx.outputLatency ?? 0
+  }
+
+  private keepAwake(seconds: number): void {
+    this.awakeUntil = Math.max(this.awakeUntil, performance.now() + seconds * 1000)
+    this.runFrames()
+  }
+
+  private runFrames(): void {
+    if (!this.frameRequest) this.frameRequest = requestAnimationFrame(this.frame)
+  }
+
+  private frame = (now: number): void => {
+    this.frameRequest = 0
+    const { rig } = this
+    if (!rig) return
+    const playing = this.state.status === 'playing'
+    const heardTime = rig.ctx.currentTime - this.outputLatency
+    const hits = this.upcomingHits.filter((hit) => hit.time <= heardTime)
+    if (hits.length) this.upcomingHits = this.upcomingHits.filter((hit) => hit.time > heardTime)
+
+    const loop = this.loopTicks || 1
+    const tick = playing ? rig.clock.tickAt(heardTime) % loop : this.pausedAt
+    const frame: Frame = { playing, tick, hits }
+    for (const listener of this.frameListeners) listener(frame)
+    if (playing || this.upcomingHits.length || now < this.awakeUntil) this.runFrames()
+  }
+}
