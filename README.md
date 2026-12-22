@@ -4,9 +4,17 @@ Eine Musikproduktionsumgebung im Browser. Beats Schritt für Schritt bauen, Melo
 
 Aktueller Stand: **Phase 3** von 8. Was schon geht und was noch kommt, steht in [ROADMAP.md](ROADMAP.md).
 
-## Starten
+## Als Web-App öffnen
 
-Voraussetzung: Node.js ab Version 20.19.
+<https://ahmedinsamir43-lab.github.io/flstudioremake/>
+
+Zum Benutzen ist nichts zu installieren. Wer möchte, legt die App über das Browsermenü auf den Schreibtisch oder den Startbildschirm. Sie bekommt dann ein eigenes Fenster und Symbol, braucht aber weiterhin Internet zum Starten. Projekte bleiben im Browser des jeweiligen Geräts.
+
+Nach jedem Push auf den Standard-Branch prüft `.github/workflows/pages.yml` den Code und stellt die neue Version online. Dafür muss im Repository einmal unter **Settings → Pages → Source** die Option **GitHub Actions** gewählt sein.
+
+## Auf dem eigenen Rechner starten
+
+Nur nötig, um am Code zu arbeiten. Voraussetzung: Node.js ab Version 20.19.
 
 ```bash
 npm install
